@@ -745,7 +745,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             text='\u25cf Recording'
             if self.trainBtn.isChecked():
                 text+=' (training set)'
-            self.modeLabel.setStyleSheet('color: '+theme.colors()['record']+'; font-weight: 600;')
+            self.modeLabel.setStyleSheet('color: '+theme.colors()['recordSoft']+'; font-weight: 600;')
         else:
             text='Viewing'
             self.modeLabel.setStyleSheet('')
@@ -782,8 +782,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 (self.speciesDockWidget.toggleViewAction(), 'species'), (self.metadataDockWidget.toggleViewAction(), 'metadata'),
                 (self.measurementsDock.toggleViewAction(), 'measurements')]:
             action.setIcon(icon(name))
-        self.recordBtn.setIcon(icon('record', color='record', onColor='record'))
-        self.recordToolAction.setIcon(icon('record', color='record', onColor='#ffffff'))
+        self.recordBtn.setIcon(icon('record', color='recordSoft', onColor='recordSoft'))
+        self.recordToolAction.setIcon(icon('record', color='recordSoft', onColor='#ffffff'))
         for button, name in [(self.firstBtn, 'first'), (self.prevSampleBtn, 'prev-sample'), (self.prevFrameBtn, 'prev-frame'),
                 (self.nextFrameBtn, 'next-frame'), (self.nextSampleBtn, 'next-sample'), (self.lastBtn, 'last'),
                 (self.lastFrameBtn, 'go-to-last'), (self.adjLeftBtn, 'adjust-image'), (self.adjRightBtn, 'adjust-image')]:
@@ -1340,11 +1340,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     else:
                         rgb=color
                     bits=rgb.split(',')
-                    total_bits=int(bits[0])+int(bits[1])+int(bits[2])
-                    if total_bits<3*128:
-                        txt_color="white"
-                    else:
-                        txt_color="black"
+                    txt_color=theme.textOn(QColor(int(bits[0]), int(bits[1]), int(bits[2])))
                     #btn.setStyleSheet("QPushButton { background-color: rgb("+rgb+")}")
                     # not selected: outline in the species color; selected: filled with it.
                     # rgb() must stay the first number in the style sheet: imageClick reads the mark color from it

@@ -33,14 +33,14 @@ lightBase = dict(
     window='#f3f3f3', surface='#ffffff', border='#d6d6d6',
     text='#1b1b1b', textMuted='#616161',
     accent='#0067c0', accentSoft='#0067c0', accentText='#ffffff',
-    record='#d32f2f', success='#2e7d32', warning='#b26a00', error='#c62828',
+    record='#b52828', recordSoft='#b52828', success='#2a732e', warning='#925700', error='#bc2626',
     overlay='#ffffff', overlayBg='#000000')
 
 darkBase = dict(
     window='#1e1e1e', surface='#2b2b2b', border='#444444',
     text='#f0f0f0', textMuted='#a0a0a0',
     accent='#0078d4', accentSoft='#4aa3f2', accentText='#ffffff',
-    record='#e53935', success='#5cb860', warning='#f2b134', error='#f0605d',
+    record='#dc3733', recordSoft='#ea635f', success='#6ec071', warning='#f2b134', error='#f5918f',
     overlay='#ffffff', overlayBg='#000000')
 
 
@@ -73,6 +73,25 @@ def rgba(color, alpha):
     return 'rgba(%d, %d, %d, %d)' % (c.red(), c.green(), c.blue(), alpha)
 
 
+def luminance(color):
+    """WCAG relative luminance of a colour."""
+    c = QColor(color)
+    r, g, b = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+               for v in (c.redF(), c.greenF(), c.blueF())]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(first, second):
+    """WCAG contrast ratio of two colours, from 1 to 21."""
+    low, high = sorted((luminance(first), luminance(second)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def textOn(background):
+    """'black' or 'white', whichever reads better on a background colour."""
+    return max(('black', 'white'), key=lambda name: contrast(name, background))
+
+
 def isDark():
     """True when the system (or the Qt override) is in dark mode."""
     hints = QGuiApplication.styleHints()
@@ -95,7 +114,8 @@ def tokens(dark):
     c['accentBorder'] = mix(c['accent'], c['window'], 0.55)
     c['accentHover'] = mix(c['accent'], c['text'], 0.85)
     c['recordTint'] = mix(c['record'], c['window'], 0.14)
-    c['recordHover'] = mix(c['record'], c['text'], 0.85)
+    # white text on it: the dark scheme's text colour would make it too light
+    c['recordHover'] = mix(c['record'], '#000000' if dark else c['text'], 0.85)
     c['neutral'] = mix(c['text'], c['window'], 0.16)
     c['neutralHover'] = mix(c['text'], c['window'], 0.22)
     for level in ('success', 'warning', 'error'):
@@ -220,7 +240,7 @@ def recordButtonStyle(c=None):
     filled red with white text while checked (recording)."""
     c = c or colors()
     return Template('''
-QAbstractButton { color: $record; font-weight: 600; padding: 4px 12px; background: transparent;
+QAbstractButton { color: $recordSoft; font-weight: 600; padding: 4px 12px; background: transparent;
                   border: 2px solid $record; border-radius: 6px; }
 QAbstractButton:hover { background: $recordTint; }
 QAbstractButton:checked { color: #ffffff; background: $record; }
