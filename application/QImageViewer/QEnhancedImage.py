@@ -344,11 +344,13 @@ class QEnhancedImage(QObject):
 
         #  convert our image data into a QImage
         if (self.imageData_.dtype == np.uint8 and self.imageData_.ndim == 3 and self.imageData_.shape[2] == 3):
-            #  8 bit BGR data (video frames, most image files): Qt reads it as is. This is
-            #  several times faster than qimage2ndarray, which matters for video playback.
-            data = np.ascontiguousarray(self.imageData_)
-            qimage = QtGui.QImage(data.data, data.shape[1], data.shape[0], data.strides[0],
-                    QtGui.QImage.Format.Format_BGR888).copy()
+            #  8 bit BGR data (video frames, most image files): written straight into the QImage, in
+            #  the format of the pixmaps so that it isn't converted again for display. This is several
+            #  times faster than qimage2ndarray, which matters for video playback.
+            height, width = self.imageData_.shape[:2]
+            qimage = QtGui.QImage(width, height, QtGui.QImage.Format.Format_RGB32)
+            pixels = np.frombuffer(qimage.bits(), np.uint8).reshape(height, width, 4)
+            cv2.cvtColor(self.imageData_, cv2.COLOR_BGR2BGRA, dst=pixels)
         else:
             #  swap the B&R channels so the OpenCV BGR data is converted to RGB for display by Qt.
             qimage = qimage2ndarray.array2qimage(self.imageData_).rgbSwapped()
