@@ -1292,7 +1292,42 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             dlg.reloadBtn.hide()
         dlg.exec()
         if dlg.reloadFlag:
-            self.loadProfile()
+            self.reloadDeployment(dlg.activeProfile)
+
+    def reloadDeployment(self, profile):
+        '''
+        reloadDeployment closes the deployment that is open and opens it again with a profile, so that calibration,
+        videos and rotation are those of the profile. The frame on screen and Record stay as they were.
+        '''
+        query=self.appDB.dbQuery("SELECT value FROM PROFILE_SETTINGS WHERE profile='"+sqlQuote(profile)+"' AND setting='LeftCameraImagePath'")
+        leftPath, =query.first()
+        if leftPath==None or not QDir(self.deploymentPath + '/' + leftPath + '/').exists():
+            QMessageBox.warning(self, "ERROR", "This is not a valid deployment folder.")
+            return
+        frame=self.frameText()
+        recording=self.recordBtn.isChecked()
+        where=" WHERE deployment_ID='"+sqlQuote(self.deployment)+"'"
+        stored=self.dataDB.dbQuery("SELECT project, deployment_ID, last_opened, profile FROM deployment"+where).first()
+        self.closeDeployment()# saves the frame data while Record is still on
+        self.recordBtn.setChecked(False)
+        try:
+            opened=self.openDeployment(profile, False)
+        except Exception:
+            self.showError()
+            opened=False
+        if not opened:
+            # openDeployment drops the stored profile when it can't load the new one
+            if stored[1] and self.dataDB is not None and not self.dataDB.dbQuery("SELECT deployment_ID FROM deployment"+where).first()[0]:
+                self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID, last_opened, profile) VALUES('"+
+                    "', '".join(sqlQuote(value or '') for value in stored)+"')")
+            self.unloadDeployment()
+            return
+        self.dataDB.dbExec("UPDATE deployment SET profile='"+sqlQuote(profile)+"'"+where)
+        frames=[str(number) for number in self.leftImageFrames]
+        if frame in frames:
+            self.goToIndex(frames.index(frame))
+        if recording:
+            self.recordBtn.trigger()
                 
     def setActiveProfiles(self):
         
