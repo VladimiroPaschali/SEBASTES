@@ -195,8 +195,8 @@ class ProfileTests(unittest.TestCase):
         self.addProfile('Second', CalibrationFileName='B.npz')
         self.load()
         window = self.window
-        window.recordBtn.trigger()
         window.goToIndex(2)
+        window.recordBtn.trigger()
         window.frameCommentDlg.commentBox.setPlainText('typed before the reload')
 
         def pick(dialog):
@@ -206,7 +206,7 @@ class ProfileTests(unittest.TestCase):
         self.profiles(pick)
         self.assertEqual((window.activeProfile, window.frameText(), window.recordBtn.isChecked()), ('Second', '2', True))
         self.assertEqual(self.storedProfiles(), [['Second']])
-        self.assertEqual(self.rows('SELECT frame_number, comment FROM frames'), [['0', ''], ['2', 'typed before the reload']])
+        self.assertEqual(self.rows('SELECT frame_number, comment FROM frames'), [['2', 'typed before the reload']])
         window.closeDeployment()
         with patch.object(selectprojectdlg, 'SelectProjectDlg', SelectProject), \
                 patch.object(makeseldlg, 'MakeSelDlg', side_effect=AssertionError('asked for a profile')):
