@@ -68,19 +68,30 @@ class GuiSettingDlg(QDialog, ui_GuiSettingDlg.Ui_guiSettingDlg):
             self.sceneColorLabel.setStyleSheet("QLabel { background-color : rgb("+colstr+");}")
             
     def readSettings(self):
-        self.guiSettings['MeasureLineWidth']=int(self.measureLineWidthBox.currentText())
-        self.guiSettings['MeasureLineTailLength']=int(self.measureLineTailLengthBox.currentText())
-        self.guiSettings['BoxLineThickness']=int(self.boxLineThicknessBox.currentText())
-        self.guiSettings['LabelTextSize']=int(self.labelTextSizeBox.currentText())
+        '''
+        readSettings stores the values of the dialog. It returns False, after telling the user why
+        and without storing anything, when one of them is wrong.
+        '''
+        try:
+            speed=float(self.speedAdjLabel.text().replace(',', '.'))
+        except ValueError:
+            speed=0
+        if not 0.01<=speed<=100:
+            QMessageBox.warning(self, "ERROR", 'The playback scale must be a number from 0.01 to 100.')
+            return False
         spcLabelSize=0
         if self.showSpcNameCheck.isChecked():
             try:
-                if self.spcNameLengthEdit.text()=='':
-                    spcLabelSize=99
-                else:
-                    spcLabelSize=int(self.spcNameLengthEdit.text())
-            except:
-                pass
+                spcLabelSize=int(self.spcNameLengthEdit.text() or 99)
+            except ValueError:
+                spcLabelSize=-1
+            if spcLabelSize<0:
+                QMessageBox.warning(self, "ERROR", 'The length of the species name must be a whole number or empty.')
+                return False
+        for setting, box in (('MeasureLineWidth', self.measureLineWidthBox), ('MeasureLineTailLength', self.measureLineTailLengthBox),
+                ('BoxLineThickness', self.boxLineThicknessBox), ('LabelTextSize', self.labelTextSizeBox)):
+            if box.currentText():# empty when the stored value is not in the list
+                self.guiSettings[setting]=int(box.currentText())
         self.guiSettings['LabelSpeciesParam']=spcLabelSize
         self.guiSettings['SceneColor']=self.sceneCol.getRgb()[0:3]
         self.guiSettings['TargetLineColor']=self.tLineCol.getRgb()[0:3]
@@ -92,7 +103,8 @@ class GuiSettingDlg(QDialog, ui_GuiSettingDlg.Ui_guiSettingDlg):
             self.guiSettings['ShowClassOnLabel']='true'
         else:
             self.guiSettings['ShowClassOnLabel']='false'
-        self.guiSettings['PlaybackSpeedAdjust']=float(self.speedAdjLabel.text())
+        self.guiSettings['PlaybackSpeedAdjust']=speed
+        return True
                 
     @Slot()
     def cancel(self):
@@ -100,5 +112,5 @@ class GuiSettingDlg(QDialog, ui_GuiSettingDlg.Ui_guiSettingDlg):
         
     @Slot()
     def exit(self):
-        self.readSettings()
-        self.accept()
+        if self.readSettings():
+            self.accept()

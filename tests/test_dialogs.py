@@ -109,6 +109,25 @@ class EditSpeciesTests(DialogCase):
         self.assertEqual(species(), ['Other', "a'b", "a'b"])
 
 
+class GuiSettingTests(DialogCase):
+    def test_nothing_is_stored_until_every_value_is_right(self):
+        self.parent.guiSettings = dict(GUI)
+        dialog = guisettingdlg.GuiSettingDlg(self.parent)
+        dialog.measureLineWidthBox.setCurrentText('3')
+        dialog.showSpcNameCheck.setChecked(True)
+        for scale, length in (('0', ''), ('x', ''), ('nan', ''), ('101', ''), ('2', 'abc')):
+            dialog.speedAdjLabel.setText(scale)
+            dialog.spcNameLengthEdit.setText(length)
+            dialog.saveBtn.click()
+            self.assertEqual((dialog.result(), self.parent.guiSettings), (0, GUI), scale)
+        dialog.speedAdjLabel.setText('0,5')
+        dialog.spcNameLengthEdit.setText('4')
+        dialog.saveBtn.click()
+        self.assertEqual(dialog.result(), QDialog.Accepted)
+        stored = [self.parent.guiSettings[key] for key in ('PlaybackSpeedAdjust', 'LabelSpeciesParam', 'MeasureLineWidth')]
+        self.assertEqual(stored, [0.5, 4, 3])
+
+
 class ProjectTests(DialogCase):
     def addProject(self, name, collection='C'):
         self.run_sql("INSERT INTO PROJECTS (project, description, database_path, species_collection, metadata_group, active) "
