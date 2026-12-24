@@ -3,12 +3,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import test_annotation_undo as fixture
 import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
+import MainWindow as main
 from dbConnection import dbConnection
 
 
@@ -58,8 +60,11 @@ class SingleCameraTests(unittest.TestCase):
 
             def click(modifier, x=160):
                 view = window.gvLeft
-                QTest.mouseClick(view.viewport(), Qt.LeftButton, modifier, view.mapFromScene(QPointF(x, 120)))
+                #  the window asks the real keyboard for Shift
+                with patch.object(main.QGuiApplication, 'queryKeyboardModifiers', return_value=modifier):
+                    QTest.mouseClick(view.viewport(), Qt.LeftButton, modifier, view.mapFromScene(QPointF(x, 120)))
 
+            window.stereoOnlyCheckBox.setChecked(True)
             openDeployment('')
             self.assertTrue(window.frameRight.isHidden())
             self.assertFalse(window.stereoRadio.isEnabled() or window.monoRadio.isEnabled())
@@ -69,10 +74,13 @@ class SingleCameraTests(unittest.TestCase):
             window.recordBtn.trigger()
             self.assertFalse(window.measureBtn.isEnabled())
             window.spcButtons[0].setChecked(True)
+            #  left ticked by a deployment with two cameras
+            self.assertFalse(window.stereoOnlyCheckBox.isChecked())
             click(Qt.NoModifier)
             #  there is nothing to measure in: a stereo click is refused, also with Auto Match ticked
             window.computeMatchBox.setChecked(True)
             click(Qt.ShiftModifier, 60)
+            self.assertIn('two cameras', self.fixture.warning.call_args.args[2])
             self.assertEqual([row for row in window.dataDB.dbQuery('SELECT RX, frame_number FROM points')
                               if row[0] not in (None, '')], [])
             self.assertEqual([list(row) for row in window.dataDB.dbQuery('SELECT RX FROM points WHERE RX IS NOT NULL')], [])

@@ -1406,6 +1406,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.monoRadio.setChecked(True)
             self.measureBtn.setEnabled(False)
             self.measurementBox.setEnabled(False)
+            # left on by a deployment with two cameras it would refuse every click
+            self.stereoOnlyCheckBox.setChecked(False)
         elif self.oneCamera:
             self.stereoRadio.setChecked(True)
             self.cameraViewAction()
@@ -4666,6 +4668,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         if getattr(self, 'mode', None)=='stereo':
             return True
+        if self.oneCamera:
+            QMessageBox.warning(self, "ERROR", "3D measurements need two cameras, but the profile of this deployment has no RightCameraImagePath.")
+            return False
         reason=' and '+self.missingCalibration+" couldn't be loaded" if self.missingCalibration else ' and this deployment has none'
         QMessageBox.warning(self, "ERROR", "3D measurements need a stereo calibration"+reason+".\n\n"+
             "Click on the calibration in the status bar, or File > Calibration..., and choose its file (.npz, .mat or .yml).")
