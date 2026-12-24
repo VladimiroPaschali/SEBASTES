@@ -1359,6 +1359,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         try:
             # settings
             self.settings={}
+            self.metadataTypesDict={}
+            self.camtrawlMetadataFlag=False
             query=self.appDB.dbQuery("SELECT setting, value as val FROM PROFILE_SETTINGS WHERE profile='"+sqlQuote(self.activeProfile)+"'")
             for parameter, value in query:
                 self.settings.update({parameter:value})
@@ -1639,6 +1641,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 viewer.adjustmentDialog.reject()
         if self.dataDB is not None:
             self.writeFrameData()
+            # sticky or not, nothing typed here belongs to the next deployment
+            self.clearAutoExclusiveRadioBtnBoxes()
+            for box in self.metadataCheckBoxes:
+                box.setChecked(False)
+            for box in self.metadataLineEdits:
+                box.setText('')
             self.dataDB.dbClose()
             self.writeDatatoCSV()
             self.dataDB=None

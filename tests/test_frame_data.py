@@ -118,6 +118,26 @@ class FrameDataTests(unittest.TestCase):
         self.assertIn(['Note', 'cold'], saved)
         self.assertIn(['Yes', 'Checked'], saved)
 
+    def test_the_next_deployment_starts_without_the_values_typed_in_this_one(self):
+        self.loadMetadata('Seabed', FIELDS)
+        self.loadMetadata('Other', FIELDS[:2])
+        window = self.window
+        window.activeProfile = window.metadataGroup = 'Seabed'
+        self.assertTrue(window.loadProfile())
+        window.metadataStickyBox.setChecked(True)
+        self.record()
+        self.fill()
+        first = window.dataDB
+        with patch.object(window, 'writeDatatoCSV'), patch.object(window, 'releaseLock'):
+            window.closeDeployment()
+        self.assertEqual([window.lineEdit1_1.text(), window.checkBox1_2.isChecked(), window.radioButton1_2.isChecked()],
+                         ['', False, False])
+        window.activeProfile = window.metadataGroup = 'Other'
+        self.assertTrue(window.loadProfile())
+        self.assertEqual(window.metadataTypesDict, {'ExclusiveRadioBox1': 'Bottom'})
+        window.dataDB = first
+        first.dbOpen()
+
 
 if __name__ == '__main__':
     unittest.main()
