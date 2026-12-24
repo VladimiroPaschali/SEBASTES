@@ -60,6 +60,12 @@ class VideoSourceTests(unittest.TestCase):
         self.assertEqual([self.frameShown(frame) for frame in range(59, 29, -1)], list(range(59, 29, -1)))
         self.assertLessEqual(self.seeks() - before, 4)
 
+    def test_a_long_step_back_reads_only_its_frame(self):
+        self.frameShown(80)
+        reads = self.video.cap.read.call_count
+        self.assertEqual([self.frameShown(frame) for frame in (60, 40, 30, 25)], [60, 40, 30, 25])
+        self.assertEqual(self.video.cap.read.call_count - reads, 4)
+
     def test_back_and_forth_does_not_read_the_file_again(self):
         for frame in range(40, 50):
             self.frameShown(frame)

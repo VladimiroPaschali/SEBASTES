@@ -31,6 +31,8 @@ class videoSource(object):
         self.startTime = getCreationTime(filename)
         #  index of the frame the next read() will return
         self.nextFrame = 0
+        #  index of the last frame that was asked for
+        self.lastFrame = -1
         #  the last decoded frames by index, the oldest first
         self.cache = OrderedDict()
 
@@ -39,12 +41,14 @@ class videoSource(object):
         getFrame returns the requested frame as a BGR numpy array, or None if it
         can't be read. The array is kept for the next requests: don't change it.
         '''
+        stepBack = self.lastFrame - frame
+        self.lastFrame = frame
         if frame in self.cache:
             self.cache.move_to_end(frame)
             return self.cache[frame]
-        if 0 < self.nextFrame - frame <= MAX_GRAB:
-            #  Stepping back. A seek decodes from the key frame before the requested one, which takes
-            #  about half a second: keep the frames just before it, so that the next steps back are free.
+        if 0 < stepBack < self.cacheLength() / 2:
+            #  A seek decodes from the key frame before the requested one, which takes about 0.2 s. After
+            #  a short step back keep the frames just before too: the next steps back are free.
             for previous in range(max(0, frame - self.cacheLength() + 1), frame):
                 self.decode(previous)
         return self.decode(frame)
