@@ -10,6 +10,7 @@ from unittest.mock import patch
 import test_annotation_undo as fixture
 import targetlinks
 from dbConnection import execute
+from fishtracks import TrackStore
 from PySide6.QtCore import QPointF, Qt
 from dialogs.dataviewdlg import DataViewDlg
 from PySide6.QtTest import QTest
@@ -473,6 +474,15 @@ class TargetLinkTests(unittest.TestCase):
 
         table.item(1, NAME).setText('Dive 1')
         self.assertTrue(table.item(1, SPECIES).icon().isNull())
+
+    def test_track_follows_an_unlinked_fish_renamed_in_the_table(self):
+        self.add_fish(0, 1, 'Sargus 1')
+        store = TrackStore(self.db, 'project', self.dep, (1920, 1080))
+        store.add(0, (0, 0, 10, 10), name='Sargus 1')
+        self.dock.refresh()
+        self.dock.table.item(0, NAME).setText("Diver's fish")
+        store.load()
+        self.assertEqual(store.tracks[1].name, "Diver's fish")
 
     def test_new_point_links_after_jump_and_escape_cancels(self):
         window = self.window

@@ -349,8 +349,7 @@ class MeasurementsDock(QDockWidget):
                 targetlinks.rename(self.dataDB.db, self.deployment, observation, name)
         else:
             # the ID is of the fish: its other measurements get it too
-            self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+
-                "' AND frame_number="+str(observation[0])+" AND target_number="+str(observation[1]))
+            targetlinks.rename_target(self.dataDB.db, self.deployment, observation, name)
         position = self.table.verticalScrollBar().value()
         # the refresh destroys the cell editor: Delete and the arrows must stay with the table that had them
         focus = QApplication.focusWidget()

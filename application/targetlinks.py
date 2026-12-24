@@ -141,6 +141,20 @@ def rename_tracks(db, deployment, old_names, name):
             (name, deployment, old, deployment, old, deployment, old, deployment, name))
 
 
+def rename_target(db, deployment, observation, name):
+    """Rename the measurements of a fish that is not linked; its track follows."""
+    target = (deployment, *observation)
+    with transaction(db):
+        old_names = set()
+        query = execute(db, 'SELECT name FROM lines WHERE deployment_id=? AND frame_number=? AND target_number=?', target)
+        while query.next():
+            old_names.add(query.value(0))
+        query.finish()
+        execute(db, 'UPDATE lines SET name=? WHERE deployment_id=? AND frame_number=? AND target_number=?', (name, *target))
+        if name and has_tracks(db):
+            rename_tracks(db, deployment, old_names - {name, '', None}, name)
+
+
 @contextmanager
 def transaction(db):
     execute(db, 'SAVEPOINT edit_fish_links')
