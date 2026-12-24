@@ -1350,7 +1350,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         for other in self.spcButtons:
             if other is not btn:
                 other.setChecked(False)
-        btn.setChecked(not btn.isChecked())
+        # drawing, the key says what the fish is: pressed again it does not take the species away
+        btn.setChecked(self.tracksDock.drawing or not btn.isChecked())
         self.incrementCounters()
         self.tracksDock.speciesChosen()
 

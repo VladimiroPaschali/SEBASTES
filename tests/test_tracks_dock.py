@@ -391,8 +391,10 @@ class DrawTests(TracksFixture):
         self.key(Qt.Key_2)
         self.drag((40, 40), (100, 80))
         self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks'), [('Other fish 1', 'Other fish')])
-        self.key(Qt.Key_1)
-        self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks'), [('Fish 1', 'Fish')])
+        #  the key of the species the fish already has does not take it away
+        for _ in range(2):
+            self.key(Qt.Key_1)
+            self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks'), [('Fish 1', 'Fish')])
         QTest.qWait(300)  # a quicker click opens the species list
         QTest.mouseClick(other, Qt.LeftButton)
         self.assertEqual(self.stored('SELECT species_group FROM tracks'), ['Other fish'])
