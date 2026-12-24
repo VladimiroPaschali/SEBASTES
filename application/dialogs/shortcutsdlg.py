@@ -25,7 +25,7 @@ def shortcutGroups(window):
         ('Navigation', [
             ('Left / Right', 'Previous / next sampled frame (the step is the Every box)'),
             ('Ctrl+Left / Right', 'Previous / next frame'),
-            (shortcutText(window.playKey), 'Play or pause (while recording, Space over an image is used for panning)'),
+            (shortcutText(window.playKey), 'Play or pause (over an image: a tap, holding it with the mouse pans)'),
             (shortcutText(window.actionLoad), 'Open a deployment'),
             ('Enter', 'In the Frame box: go to the frame typed there'),
             ('Click', 'Timeline: go to that frame. Measurements panel: go to the frame of a row and show its fish'),
@@ -33,7 +33,7 @@ def shortcutGroups(window):
         ('View', [
             ('Wheel', 'Zoom in or out around the selected target, in both images'),
             ('Ctrl+Wheel', 'Zoom in or out around the pointer, in the image under it'),
-            ('Space+Drag', 'While recording: hold Space to pan a zoomed image without marking fish'),
+            ('Space+Drag', 'Hold Space to pan a zoomed image; no fish is marked'),
             ('Space+Double-click', 'Fit both camera images to their windows'),
             (shortcutText(window.labelCheck), 'Show or hide the labels'),
             (shortcutText(window.actionShortcuts), 'This window'),

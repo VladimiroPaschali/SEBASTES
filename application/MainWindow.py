@@ -966,12 +966,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 if (imageFocus and not self.noLoad
                         and not event.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)):
                     if eventType == QEvent.Type.KeyPress and not event.isAutoRepeat():
-                        if self.recordBtn.isChecked():
-                            self.spacePanActive=True
-                            for view in views:
-                                view.setPanKeyDown(Qt.Key_Space, True)
-                        else:
-                            # A tap plays on release, leaving time to recognize a double-click fit gesture.
+                        self.tracksDock.overlay.cancel()
+                        self.spacePanActive=True
+                        for view in views:
+                            view.setPanKeyDown(Qt.Key_Space, True)
+                        if not self.recordBtn.isChecked():
+                            # A tap plays on release, leaving time to recognize a drag or a double-click.
                             self.spaceViewingAction='play'
                     event.accept()
                     return True
@@ -984,6 +984,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                             self.spaceViewingAction='fit'
                         self.fitCameraViews()
                     elif self.spacePanActive:
+                        if self.spaceViewingAction=='play':
+                            self.spaceViewingAction='pan'  # used with the mouse: not a tap
                         break  # let the viewer start a pan drag
                     view.suppressPanRelease=True
                     event.accept()
