@@ -11,7 +11,7 @@ from dbConnection import sqlQuote
 
 
 class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
-    selectionEvent = Signal(int, int)
+    selectionEvent = Signal(int, object)
     keyPress = Signal(object, object)
     speciesEdited = Signal()
     
@@ -22,6 +22,7 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
         self.deployment=parent.deployment
         self.speciesList=parent.speciesList
         self.checkWidget=parent.showDataCheck
+        self.speciesFilter=None
         
         self.frameModel = QtSql.QSqlQueryModel()
         self.frameTable.setModel(self.frameModel)
@@ -69,12 +70,14 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
         self.frameModel.setQuery("SELECT FRAME_NUMBER, FRAME_TIME, COMMENT FROM frames WHERE deployment_id='"+sqlQuote(self.deployment)+"' ORDER BY frame_number", self.db)
         self.frameTable.reset()
         self.frameTable.scrollToBottom()
-        self.targetModel.setQuery("SELECT FRAME_NUMBER,TARGET_NUMBER,SPECIES_GROUP,TARGET_LINK_FRAME,TARGET_LINK,COMMENT FROM targets WHERE deployment_id='"+sqlQuote(self.deployment)+"' ORDER BY frame_number, target_number", self.db)
+        species='' if self.speciesFilter is None else " AND species_group='"+sqlQuote(self.speciesFilter)+"'"
+        self.targetModel.setQuery("SELECT FRAME_NUMBER,TARGET_NUMBER,SPECIES_GROUP,TARGET_LINK_FRAME,TARGET_LINK,COMMENT FROM targets WHERE deployment_id='"+sqlQuote(self.deployment)+"'"+species+" ORDER BY frame_number, target_number", self.db)
         self.targetTable.reset()
         if scroll:
             self.targetTable.scrollToBottom()
         
     def filterBySpecies(self):
+        self.speciesFilter=None
         if self.filterBtn.isChecked():
             dlg=speciesgroupdlg.SpeciesGroupDlg(self)
             speciesList=[]
@@ -82,14 +85,16 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
             while query.next():
                 speciesList.append(query.value(0))
             dlg.setList(speciesList)
-            if dlg.exec_():
-                self.targetModel.setQuery("SELECT FRAME_NUMBER,TARGET_NUMBER,SPECIES_GROUP,TARGET_LINK_FRAME,TARGET_LINK,COMMENT FROM targets WHERE species_group='"+sqlQuote(dlg.listWidget.currentItem().text())+"' AND deployment_id='"+sqlQuote(self.deployment)+"' ORDER BY frame_number, target_number", self.db)
-                self.targetTable.reset()
-        else:
-            self.refreshView()
+            if dlg.exec_() and dlg.listWidget.currentItem():
+                self.speciesFilter=dlg.listWidget.currentItem().text()
+            else:
+                self.filterBtn.setChecked(False)
+        self.refreshView()
             
     def editSpecies(self):
         selObj=self.targetTable.currentIndex()
+        if not selObj.isValid():
+            return
         index1= self.targetModel.index(selObj.row(), 1, QModelIndex())
         index2= self.targetModel.index(selObj.row(), 0, QModelIndex())
         target_number=self.targetModel.data(index1, Qt.DisplayRole)
@@ -100,7 +105,7 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
 #        while query.next():
 #            speciesList.append(query.value(0))
         dlg.setList(self.speciesList)
-        if dlg.exec_():
+        if dlg.exec_() and dlg.listWidget.currentItem():
             QtSql.QSqlQuery("UPDATE targets SET species_group='"+sqlQuote(dlg.listWidget.currentItem().text())+
             "' WHERE frame_number="+str(frame_number)+" AND target_number="+str(target_number)+ " AND deployment_id='"+sqlQuote(self.deployment)+"'" , self.db)
             self.speciesEdited.emit()

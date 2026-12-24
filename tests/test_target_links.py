@@ -218,6 +218,25 @@ class TargetLinkTests(unittest.TestCase):
         dialog.targetModel.clear()
         dialog.deleteLater()
 
+    def test_the_species_filter_of_the_data_view_stays_when_the_data_change(self):
+        for target in (1, 2, 3):
+            self.add_fish(0, target, f'Fish {target}')
+        execute(self.db, "UPDATE targets SET species_group=iif(target_number=2, 'Boops', 'Fish')")
+        dialog = DataViewDlg(self.window)
+        with patch('dialogs.speciesgroupdlg.SpeciesGroupDlg.exec_', side_effect=AssertionError('nothing is selected')):
+            dialog.editSpecies()
+        with patch('dialogs.speciesgroupdlg.SpeciesGroupDlg.exec_', lambda choice: choice.listWidget.setCurrentRow(1) or 1):
+            dialog.filterBtn.click()
+        dialog.refreshView()
+        self.assertEqual(dialog.targetModel.rowCount(), 2)
+        with patch('dialogs.speciesgroupdlg.SpeciesGroupDlg.exec_', lambda choice: 0):
+            dialog.filterBtn.click()
+            dialog.filterBtn.click()
+        self.assertFalse(dialog.filterBtn.isChecked())
+        self.assertEqual(dialog.targetModel.rowCount(), 3)
+        dialog.targetModel.clear()
+        dialog.deleteLater()
+
     def test_the_chip_follows_the_name_a_link_gives(self):
         window = self.window
         self.click()
