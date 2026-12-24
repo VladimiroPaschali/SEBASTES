@@ -11,6 +11,9 @@ class CloseupDlg(QDialog, ui_CloseupDlg.Ui_closeupDlg):
         self.setupUi(self)
 
         
+    def reject(self):
+        self.close()
+
     def closeEvent(self,  event):
         self.closeWindowEvent.emit(True)
         event.accept()

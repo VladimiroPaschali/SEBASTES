@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 import test_annotation_undo as annotation_fixture
 from measurementsdock import NAME
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -82,6 +83,59 @@ class KeyboardMouseTests(unittest.TestCase):
             dock.table.editItem(dock.table.item(0, NAME))
             QTest.keyClick(QApplication.focusWidget(), Qt.Key_Right)
             self.assertEqual(window.frameText(), '0')
+
+    def test_a_disabled_control_and_escape_behave(self):
+        window = self.window
+        window.computeMatchBox.setEnabled(False)
+        QTest.keyClick(window.gvLeft, Qt.Key_A)
+        self.assertFalse(window.computeMatchBox.isChecked())
+        window.closeupCheck.setEnabled(True)
+        window.closeupCheck.trigger()
+        QTest.keyClick(window.closeup, Qt.Key_Escape)
+        self.assertFalse(window.closeupCheck.isChecked())
+
+    def test_the_wheel_zooms_with_the_control_key_of_the_event(self):
+        view = self.window.gvLeft
+        QTest.keyPress(view, Qt.Key_Control)
+        wheeled = []
+        view.mouseWheel.connect(lambda *args: wheeled.append(args))
+
+        def wheel(modifiers):
+            point = QPointF(view.viewport().rect().center())
+            QApplication.sendEvent(view.viewport(), QWheelEvent(point, point, QPoint(), QPoint(0, 120),
+                    Qt.NoButton, modifiers, Qt.ScrollPhase.NoScrollPhase, False))
+
+        # Ctrl released where the view could not see it
+        wheel(Qt.NoModifier)
+        self.assertEqual((view.zoomLevel, len(wheeled)), (0, 1))
+        QTest.keyRelease(view, Qt.Key_Control)
+        wheel(Qt.ControlModifier)
+        self.assertEqual(len(wheeled), 1)
+
+    def test_choosing_mono_twice_keeps_one_image(self):
+        window = self.window
+        window.defaultMonoCamera = None
+        with patch('dialogs.camviewseldlg.CamViewSelDlg') as dialog:
+            dialog.return_value.exec.return_value = True
+            for left in (True, False):
+                dialog.return_value.leftRadio.isChecked.return_value = left
+                window.monoRadio.trigger()
+                self.assertEqual((window.frameLeft.isHidden(), window.frameRight.isHidden()), (not left, left))
+
+    def test_the_prompt_comes_back_and_play_says_it_is_at_the_end(self):
+        window = self.window
+        window.toggleRecord()
+        window.updateFishGuide()
+        prompt = window.statusBar.currentMessage()
+        window.statusBar.showMessage('Something else')
+        window.statusBar.clearMessage()
+        self.assertEqual(window.statusBar.currentMessage(), prompt)
+        self.assertEqual(window.cameraWindow.statusBar().currentMessage(), prompt)
+        window.recordBtn.setChecked(False)
+        with patch.object(window, 'readImage', return_value='test-image'):
+            window.imageSlider.setValue(1)
+            window.moveSlider()
+        self.assertEqual(window.statusBar.currentMessage(), 'Last frame.')
 
 
 if __name__ == '__main__':

@@ -508,6 +508,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.cameraFrameStatus=QLabel()
         cameraStatusBar.addPermanentWidget(self.cameraFrameStatus)
         self.statusBar.messageChanged.connect(cameraStatusBar.showMessage)
+        # a menu entry under the pointer or a timed message clears the status bar: show the prompt again. Connected
+        # after the camera window's bar, which would otherwise get the empty text last
+        self.statusBar.messageChanged.connect(
+                lambda text: self.updateFishGuide() if not text and self.fishGuideActive() else None)
         self.cameraResizeTimer=QTimer(self)
         self.cameraResizeTimer.setSingleShot(True)
         self.cameraResizeTimer.timeout.connect(lambda: self.fitCameraViews(onlyUnzoomed=True))
@@ -1246,6 +1250,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 from dialogs import camviewseldlg 
                 dlg=camviewseldlg.CamViewSelDlg(self)
                 if dlg.exec():
+                    self.frameLeft.show()
+                    self.frameRight.show()
                     if dlg.leftRadio.isChecked():
                         self.frameRight.hide()
                         self.activeGV='Left'
@@ -1261,6 +1267,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     self.measureBtn.setEnabled(measureOn)
                     self.measurementBox.setEnabled(measureOn)
                     self.stereoRadio.setChecked(True)
+                    self.activeGV='Both'
     
     def getGuiSettings(self):
         dlg=guisettingdlg.GuiSettingDlg(self)
@@ -2474,6 +2481,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if frameIndex>=self.imageSlider.maximum():
             # end of the deployment
             self.stopPlay()
+            self.statusBar.showMessage('Last frame.', 4000)
             return
         if self.playStartIndex is None or frameIndex!=self.playLastIndex:
             # start, new speed, or the slider was moved by hand: count from the current frame
@@ -2544,7 +2552,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.key=ev.key()
 
         if ev.key() == 65:
-            if ev.isAutoRepeat():
+            if ev.isAutoRepeat() or not self.computeMatchBox.isEnabled():
                 # a held key toggles once
                 return
             if self.computeMatchBox.isChecked():

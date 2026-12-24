@@ -1083,6 +1083,7 @@ class QViewerBase(QGraphicsView):
 
     def focusOutEvent(self, ev):
         self.cancelPan()
+        self.__zooming = False
         super().focusOutEvent(ev)
 
     def enterEvent(self, ev):
@@ -1478,6 +1479,7 @@ class QViewerBase(QGraphicsView):
         wheel events zoom. If it is set to false we emit the wheelEvent signal.
         """
 
+        self.__zooming = bool(ev.modifiers() & Qt.KeyboardModifier.ControlModifier)
         #  Check if we're in auto Zoom mode
         if self.__zooming:
             #  we're zooming
