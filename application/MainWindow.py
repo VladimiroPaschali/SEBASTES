@@ -5072,7 +5072,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             " AND metadata_group='CountingGridInformation' AND metadata_tag='1' AND metadata_type='SpeciesInGrid' AND deployment_id='"+sqlQuote(self.deployment)+"'")
             spc_list=query.first()[0].split(";")# we may have an existing grid we collected data with
             for spc in spc_list:
-                self.speciesInGrid.add(spc)
+                if spc:
+                    self.speciesInGrid.add(spc)
             # update species list if user added more counts
             self.dataDB.dbExec("UPDATE FRAME_METADATA SET metadata_value = '"+sqlQuote(";".join(self.speciesInGrid))+"' WHERE frame_number="+self.frameText()+\
             " AND metadata_group = 'CountingGridInformation'"+
