@@ -109,6 +109,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.frameComment=''
         self.defaultMonoCamera=None
         self.activeGV='Both'
+        self.oneCamera=False    # the profile of the deployment has no right camera folder
         self.defaultMetadataGroup='CamTrawl_metadata'
         self.randomCellBounds=None
         self.annotator=None
@@ -830,7 +831,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         updateCalibrationChip shows in the status bar the calibration of the deployment that is open.
         '''
-        if not getattr(self, 'deployment', None) or self.dataDB is None:
+        if not getattr(self, 'deployment', None) or self.dataDB is None or self.oneCamera:
             self.calibrationChip.hide()
             return
         level='ok'
@@ -1392,6 +1393,25 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     self.stereoRadio.setChecked(True)
                     self.activeGV='Both'
     
+    def setCameraCount(self, oneCamera):
+        '''
+        setCameraCount shows the left image only for a deployment with one camera, and gives back both images to
+        the next one with two. A Mono chosen by hand on two cameras is left as it is.
+        '''
+        if oneCamera:
+            self.frameLeft.show()
+            self.frameRight.hide()
+            self.activeGV='Left'
+            self.monoRadio.setChecked(True)
+            self.measureBtn.setEnabled(False)
+            self.measurementBox.setEnabled(False)
+        elif self.oneCamera:
+            self.stereoRadio.setChecked(True)
+            self.cameraViewAction()
+        self.oneCamera=oneCamera
+        self.monoRadio.setEnabled(not oneCamera)
+        self.stereoRadio.setEnabled(not oneCamera)
+
     def getGuiSettings(self):
         dlg=guisettingdlg.GuiSettingDlg(self)
         if dlg.exec():
@@ -1960,6 +1980,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.playBtn.setEnabled(False)
         self.copyBtn.setEnabled(False)
         self.actionCalibration.setEnabled(False)
+        self.setCameraCount(False)
         self.setNavEnabled(False)
         self.imageSlider.setEnabled(True)
         for widget in self.recordEnableWidgets:
@@ -2243,12 +2264,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
             # get image names
             self.LPath=self.deploymentPath + '/' + self.settings['LeftCameraImagePath']+ '/'
-            self.RPath=self.deploymentPath + '/' + self.settings['RightCameraImagePath']+ '/'
+            rightFolder=self.settings.get('RightCameraImagePath', '').strip()
+            oneCamera=not rightFolder
+            self.RPath=None if oneCamera else self.deploymentPath + '/' + self.settings['RightCameraImagePath']+ '/'
             # check for validity
             if not QDir(self.LPath).exists():
                 QMessageBox.warning(self, "ERROR", self.LPath+" Is not a valid folder.")
                 return False
-            if not QDir(self.RPath).exists():
+            if not oneCamera and not QDir(self.RPath).exists():
                 QMessageBox.warning(self, "ERROR", self.RPath+" Is not a valid folder.")
                 return False
             #  set the loading error var
@@ -2257,11 +2280,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.leftPB = QProgressBar()
             self.leftPB.setRange(0,100)
             self.leftPB.setValue(0)
-            self.rightPB = QProgressBar()
-            self.rightPB.setRange(0,100)
-            self.rightPB.setValue(0)
             self.statusBar.addWidget(self.leftPB)
-            self.statusBar.addWidget(self.rightPB)
+            if not oneCamera:
+                self.rightPB = QProgressBar()
+                self.rightPB.setRange(0,100)
+                self.rightPB.setValue(0)
+                self.statusBar.addWidget(self.rightPB)
             # turn s**t on
             for widget in self.recordEnableWidgets:
                 widget.setEnabled(True)
@@ -2277,14 +2301,15 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.leftImageFrames=keys
             self.statusBar.removeWidget(self.leftPB)
             self.leftPB = None
-            self.rightImageDict=self.getImageFiles(self.RPath,  self.rightPB)
+            self.rightImageDict={} if oneCamera else self.getImageFiles(self.RPath,  self.rightPB)
             if self.rightImageDict is None:
                 return False
             keys=list(self.rightImageDict.keys())
             keys.sort()
             self.rightImageFrames=keys
-            self.statusBar.removeWidget(self.rightPB)
-            self.rightPB = None
+            if not oneCamera:
+                self.statusBar.removeWidget(self.rightPB)
+                self.rightPB = None
             if self.videoMode:
                 # the play speed slider is in frames per second: play videos at their own frame rate
                 fps=self.videoSources[self.LPath].fps
@@ -2300,8 +2325,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.speciesEdited.connect(self.speciesEdited)
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
-            self.loadCalibration()
-            self.updateCalibrationChip()
+            self.loadCalibration(oneCamera)
 
             #  try to get the camera orientations
             if 'RotateRightImage' in self.settings:
@@ -2316,8 +2340,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.gvLeft.setRotation('0')
 
 
-            self.minFr=min(min(self.leftImageFrames), min(self.rightImageFrames))
-            self.maxFr=max(max(self.leftImageFrames), max(self.rightImageFrames))
+            self.minFr=min(self.leftImageFrames+self.rightImageFrames)
+            self.maxFr=max(self.leftImageFrames+self.rightImageFrames)
             self.maxFrame.setText('/ '+str(self.maxFr))
             # the first frame is the first of the slider: frame 0 of a video, the first image file of a folder of images.
             # The slider goes there silently and before Record, still on from an earlier deployment, reads the frame
@@ -2329,8 +2353,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.imageSlider.setSingleStep(1)
             self.recordBtn.setEnabled(True)
             self.copyBtn.setEnabled(True)
-            self.actionCalibration.setEnabled(True)
+            self.actionCalibration.setEnabled(not oneCamera)
             self.setNavEnabled(True)
+            self.setCameraCount(oneCamera)
+            self.updateCalibrationChip()
             self.showViews()
             self.fitNavBar()
             self.toggleRecord()
@@ -2350,16 +2376,18 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.showError()
             return
         
-    def loadCalibration(self):
+    def loadCalibration(self, oneCamera):
         '''
         loadCalibration loads the calibration of the deployment: the one recorded with it, else the one of its last
         length that has one, else the one of the profile, which is then copied to the data folder. A calibration that
-        can't be used doesn't stop the opening: the deployment opens without 3D measurements.
+        can't be used doesn't stop the opening: the deployment opens without 3D measurements. One camera needs none.
         '''
         self.stereoComp=pyStereoComp.pyStereoComp()
         self.mode='mono'
         self.calibrationName=None
         self.missingCalibration=None
+        if oneCamera:
+            return
         # an older SEBASTES deletes the row of a deployment whose profile it can't load: the lengths still tell
         stored=[]
         for sql in ["SELECT calibration FROM deployment WHERE deployment_id=? AND calibration<>''",
@@ -2454,7 +2482,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         changeCalibration gives the deployment another calibration: the given file, else one that is asked for. When
         something saved would change with it, it asks whether to recompute that too.
         '''
-        if self.noLoad:
+        if self.noLoad or self.oneCamera:
             return
         self.stopPlay()
         if fileName is None:
@@ -5237,10 +5265,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                         name=os.path.splitext(os.path.basename(file))[0]+'_frame%06d.png' % int(self.frameText())
                         cv2.imwrite(copyDir+'/'+name, gvObj.image.sourceData)
             else:
-                f=self.RFile.split('/')
-                QFile(self.RFile).copy(copyDir+'/'+f[-1])
-                f=self.LFile.split('/')
-                QFile(self.LFile).copy(copyDir+'/'+f[-1])
+                for file in [self.RFile, self.LFile]:
+                    if file:
+                        QFile(file).copy(copyDir+'/'+file.split('/')[-1])
 
     def changeActiveTarget(self,  target,  frame,  zoom):
         if int(frame)!=self.imageSlider.value():
