@@ -491,6 +491,14 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         self.appDB.commit()
         self.commited=True
         
+    def trySave(self):
+        try:
+            self.saveData()
+            return True
+        except Exception:# closing rolls back what was written
+            self.showError()
+            return False
+
     def profileNameOk(self):
         if self.activeProfile!=None or not self.profileFrame.isEnabled():# an existing profile, or none at all
             return True
@@ -507,20 +515,23 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def saveBtnAction(self):
         if not self.profileNameOk():
             return
-        self.saveData()
         self.reloadFlag=False
+        self.trySave()
         self.close()
         
     def reloadAction(self):
         if not self.profileNameOk():
             return
-        self.saveData()
-        self.reloadFlag=True
+        self.reloadFlag=self.trySave()
         self.close()
         
+    def reject(self):
+        self.close()
+
     def closeEvent(self,  event):
         if not self.commited:
             self.appDB.rollback()
+            self.commited=True# the transaction is over, a second close has nothing to undo
         event.accept()
 
 
