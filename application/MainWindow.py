@@ -3898,7 +3898,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.stopPlay()
         if self.recordingOn and not self.recordBtn.isChecked():
             # leaving Record: save the frame on screen as when stepping to another one
-            if self.metadataCheckBox.isChecked() or self.frameCommentDlg.commentBox.toPlainText()!=self.frameCommentDlg.frameComment:
+            if self.metadataCheckBox.isChecked() or self.frameCommentDlg.commentBox.toPlainText()!=self.frameCommentDlg.frameComment or self.speciesInGrid:
                 self.writeFrameData(leavingRecord=True)
             self.clearValues()
             self.frameCommentDlg.close()

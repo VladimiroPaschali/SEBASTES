@@ -70,20 +70,32 @@ class FrameDataTests(unittest.TestCase):
         window.frameCommentDlg.setAttribute(Qt.WA_DontShowOnScreen)
         window.frameCommentBtn.setChecked(True)
         window.getFrameComment()
+        # Esc in the comment window
+        window.frameCommentDlg.reject()
+        self.assertFalse(window.frameCommentBtn.isChecked())
+        window.frameCommentBtn.setChecked(True)
+        window.getFrameComment()
         window.frameCommentDlg.commentBox.setPlainText('Kelp')
         self.record()
         self.assertEqual(self.comments(), [['0', 'Kelp']])
         self.assertFalse(window.frameCommentDlg.isVisible())
         self.assertFalse(window.frameCommentBtn.isChecked())
 
-    def test_drawing_the_frame_again_keeps_the_comment_being_typed(self):
+    def test_drawing_the_frame_again_keeps_the_comment_and_metadata_being_typed(self):
         window = self.window
+        self.loadMetadata('Seabed', FIELDS)
         self.record()
+        self.fill()
+        window.changeFrame(1)
+        window.changeFrame(0)
+        window.radioButton1_1.click()
+        window.lineEdit1_1.setText('30')
         self.click(shift=True)
         window.frameCommentDlg.commentBox.setPlainText('Kelp')
         self.press(Qt.Key_Escape)
         self.assertEqual(window.pairPoints, [])
         self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), 'Kelp')
+        self.assertEqual([window.radioButton1_1.isChecked(), window.lineEdit1_1.text()], [True, '30'])
         window.changeFrame(1)
         self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), '')
         window.changeFrame(0)
@@ -138,6 +150,19 @@ class FrameDataTests(unittest.TestCase):
         self.assertEqual(window.metadataTypesDict, {'ExclusiveRadioBox1': 'Bottom'})
         window.dataDB = first
         first.dbOpen()
+
+    def test_grid_species_stay_on_their_frame_when_record_is_turned_off(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=False, PersistentGrid=False, CellBoundary=False)
+        self.record()
+        window.gridCheck.setChecked(True)
+        self.click()
+        self.record()
+        window.changeFrame(1)
+        self.assertEqual(self.rows("SELECT frame_number,metadata_value FROM FRAME_METADATA WHERE metadata_type='SpeciesInGrid'"),
+                         [['0', 'Fish']])
 
     def test_each_frame_keeps_its_own_grid_cell_and_species(self):
         window = self.window
