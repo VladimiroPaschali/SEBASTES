@@ -91,6 +91,8 @@ class ShortcutsDlg(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        # without this the window opens no taller than 2/3 of the screen, with rows cut off
+        self.resize(self.sizeHint())
 
     def groupHeading(self, name):
         heading = QLabel(name.upper())

@@ -10,6 +10,8 @@ class TimestampExtractHelpDlg(QDialog, ui_TimestampExtractHelpDlg.Ui_timestampEx
         super(TimestampExtractHelpDlg, self).__init__(parent)
         self.setupUi(self)
         self.extractBtn.setDefault(True)
+        # a wrapped label doesn't make its window taller by itself
+        self.resize(500, self.layout().totalHeightForWidth(500))
         self.okBtn.clicked.connect(self.exit)
         self.extractBtn.clicked.connect(self.extractTimestamp)
     

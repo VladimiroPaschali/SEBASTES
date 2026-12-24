@@ -25,7 +25,7 @@ class Ui_imageAdjustmentsDlg(object):
         if not imageAdjustmentsDlg.objectName():
             imageAdjustmentsDlg.setObjectName(u"imageAdjustmentsDlg")
         imageAdjustmentsDlg.resize(414, 500)
-        imageAdjustmentsDlg.setMinimumSize(QSize(316, 500))
+        imageAdjustmentsDlg.setMinimumSize(QSize(316, 0))
         self.verticalLayout_2 = QVBoxLayout(imageAdjustmentsDlg)
         self.verticalLayout_2.setSpacing(4)
         self.verticalLayout_2.setContentsMargins(5, 5, 5, 5)
