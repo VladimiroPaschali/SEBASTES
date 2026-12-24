@@ -7,6 +7,8 @@ import unittest
 from contextlib import closing
 from unittest.mock import patch
 
+from PySide6.QtCore import QDir, QRect
+
 import test_annotation_undo as annotation_fixture
 import test_project_setup as setup
 
@@ -64,6 +66,23 @@ class DeploymentOpenTests(unittest.TestCase):
         self.window.dataDB.dbClose()
         self.assertTrue(self.open())
         self.assertEqual(self.rows('SELECT profile FROM deployment'), [('Stereo',)])
+
+    def test_adjustments_and_mask_of_the_previous_deployment_are_dropped(self):
+        window = self.window
+        views = (window.gvLeft, window.gvRight)
+        neutral = window.gvLeft.image.getParameters()
+        for view in views:
+            view.image.setParameters(dict(neutral, BrightnessContrastEnabled=True, Brightness=80))
+            view.setSubsampleRect(QRect(0, 0, 10, 10))
+        window.sourcePath = QDir(self.folder)
+        window.settings = dict(LeftCameraImagePath='left', RightCameraImagePath='right', ImageFileType='mp4')
+        window.doMask = False
+        window.loadEnhancements()
+        window.setupDeployment()  # stops at the missing videos, after the images are set up
+        self.errors.clear()
+        for view in views:
+            self.assertEqual(view.image.getParameters(), neutral)
+            self.assertIsNone(view.image.subsampleIdx)
 
 
 if __name__ == '__main__':

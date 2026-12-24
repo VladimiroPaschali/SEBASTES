@@ -25,6 +25,7 @@ import annotationundo
 import csvexport
 import dbupgrade
 import targetlinks
+from QImageViewer.QEnhancedImage import QEnhancedImage
 from datetime import datetime,  timezone
 from dialogs import speciesgroupdlg, closeupdlg, dataviewdlg, commentdlg, editspeciesdlg, framecommentdlg,  makeseldlg,  profilesetupdlg,  guisettingdlg,  selectprojectdlg, annotatorDlg, viewapplicationdbdlg,  directeditDBdlg, shortcutsdlg
 from exif import Image
@@ -1888,6 +1889,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         return True
 
     def loadEnhancements(self):
+        #  the adjustments of the deployment that was open before are not kept
+        neutral=QEnhancedImage().getParameters()
+        for viewer in (self.gvLeft, self.gvRight):
+            viewer.image.setParameters(neutral)
+            viewer.adjustmentDialog.setState(neutral)
         try:
             if QDir(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/').exists():
                 if QFile(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.deployment+'_image_adjustments.npy').exists():
@@ -1912,12 +1918,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.gvRight.resetView()
             self.gvLeft.resetView()
             # apply mask, if desired
+            rect=None
             if self.doMask:
                 val=self.settings['SubsampleMask']
                 vals=val.split(',')
                 rect=QRect(int(vals[0]), int(vals[1]), int(vals[2]), int(vals[3]))
-                self.gvRight.setSubsampleRect(rect)
-                self.gvLeft.setSubsampleRect(rect)
+            self.gvRight.setSubsampleRect(rect)
+            self.gvLeft.setSubsampleRect(rect)
 
             # a video ImageFileType means one video per camera folder instead of still images
             self.videoMode=self.settings.get('ImageFileType', '').strip().lower() in videoSource.VIDEO_TYPES
