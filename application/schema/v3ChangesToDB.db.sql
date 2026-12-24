@@ -1,0 +1,66 @@
+-- Version 3 of the data database of a deployment: the points and the lines of a target have their own tables, so one
+-- target can have several measurements. dbupgrade.py runs this script on every deployment it opens and, for an older one,
+-- then moves the measurements out of TARGETS.
+-- There are no foreign keys: SQLite accepts them only towards unique columns, which FRAME_NUMBER and TARGET_NUMBER are
+-- not, and with them a tool that checks foreign keys (DB Browser does) refuses every edit of these tables.
+
+CREATE TABLE IF NOT EXISTS POINTS (
+    PROJECT TEXT,
+    DEPLOYMENT_ID TEXT,
+    FRAME_NUMBER INTEGER,
+    TARGET_NUMBER NUMERIC,
+    POINT_LABEL TEXT,
+    LX NUMERIC,
+    LY NUMERIC,
+    RX NUMERIC,
+    RY NUMERIC,
+    X NUMERIC,
+    Y NUMERIC,
+    Z NUMERIC,
+    RANGE NUMERIC,
+    ERROR NUMERIC
+);
+
+CREATE TABLE IF NOT EXISTS LINES (
+    PROJECT TEXT,
+    DEPLOYMENT_ID TEXT,
+    FRAME_NUMBER INTEGER,
+    TARGET_NUMBER NUMERIC,
+    LINE_LABEL TEXT,
+    LX1 NUMERIC,
+    LY1 NUMERIC,
+    LX2 NUMERIC,
+    LY2 NUMERIC,
+    RX1 NUMERIC,
+    RY1 NUMERIC,
+    RX2 NUMERIC,
+    RY2 NUMERIC,
+    X1 NUMERIC,
+    Y1 NUMERIC,
+    Z1 NUMERIC,
+    X2 NUMERIC,
+    Y2 NUMERIC,
+    Z2 NUMERIC,
+    LENGTH NUMERIC,
+    ERROR NUMERIC
+);
+
+CREATE VIEW IF NOT EXISTS TARGET_SUMMARY AS
+SELECT
+    A.PROJECT,
+    A.DEPLOYMENT_ID,
+    A.FRAME_NUMBER,
+    A.TARGET_NUMBER,
+    A.SPECIES_GROUP,
+    A.TARGET_LINK,
+    A.COMMENT,
+    A.ANNOTATOR,
+    A.TIME_STAMP,
+    B.RANGE,
+    B.ERROR AS RANGE_ERROR,
+    C.LINE_LABEL AS MEASUREMENT_TYPE,
+    C.LENGTH,
+    C.ERROR AS LINE_ERROR
+FROM TARGETS A
+INNER JOIN POINTS B ON A.PROJECT=B.PROJECT AND A.DEPLOYMENT_ID=B.DEPLOYMENT_ID AND A.FRAME_NUMBER=B.FRAME_NUMBER AND A.TARGET_NUMBER=B.TARGET_NUMBER
+INNER JOIN LINES C ON A.PROJECT=C.PROJECT AND A.DEPLOYMENT_ID=C.DEPLOYMENT_ID AND A.FRAME_NUMBER=C.FRAME_NUMBER AND A.TARGET_NUMBER=C.TARGET_NUMBER;

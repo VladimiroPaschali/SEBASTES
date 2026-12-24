@@ -22,6 +22,7 @@ import bisect
 import random
 import sqlite3
 import annotationundo
+import dbupgrade
 import targetlinks
 from datetime import datetime,  timezone
 from dialogs import speciesgroupdlg, closeupdlg, dataviewdlg, commentdlg, editspeciesdlg, framecommentdlg,  makeseldlg,  profilesetupdlg,  guisettingdlg,  selectprojectdlg, annotatorDlg, viewapplicationdbdlg,  directeditDBdlg, shortcutsdlg
@@ -1860,59 +1861,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.dataDB.dbExec("ALTER TABLE FRAME_METADATA ADD COLUMN PROJECT TEXT;")
             self.dataDB.dbExec("ALTER TABLE FRAMES ADD COLUMN PROJECT TEXT;")
             self.dataDB.dbExec("ALTER TABLE BOUNDING_BOXES ADD COLUMN PROJECT TEXT;")
+            for table in ['DEPLOYMENT', 'TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES']:
+                self.dataDB.dbExec("UPDATE "+table+" SET PROJECT='"+sqlQuote(self.activeProject)+"'")
 
-        # if they do not exist, create points and lengths tables and move the data over from targets.  Then change targets table too...
-        if not "POINTS" in self.dataDB.db.tables():
-            file=open('../db/v3ChangesToDB.db.sql')
-            sql_script=file.read()
-            statements=sql_script.split(';')
-            for statement in statements:
-                if statement !='':
-                    statement=statement.replace('\t', ' ')
-                    statement=statement.replace('\n', '')
-                    try:
-                        self.dataDB.dbExec(statement)
-                    except:
-                        pass
-            self.dataDB.dbExec("BEGIN TRANSACTION;")
-            # move the data from targerts
-            query = self.dataDB.dbQuery("SELECT frame_number, target_number,  LX, LY, RX, RY, Range, Error, Length, LHX,LHY, LTX, LTY, RHX, RHY, RTX, RTY, HX, HY, HZ, TX, TY, TZ FROM targets WHERE deployment_id='"+sqlQuote(self.deployment)+"'")
-            for frame_number, target_number, LX, LY, RX, RY, Range, Error, Length, LHX, LHY, LTX, LTY, RHX, RHY, RTX, RTY, HX, HY, HZ, TX, TY, TZ in query:
-
-                # this is point data
-                if LX == None:# this is only one point in one image
-                    LX='NULL'
-                    LY='NULL'
-                    HZ='NULL'
-                    HX='NULL'
-                    HY='NULL'
-                    Range='NULL'
-                    Error='NULL'
-                    point_label='single_image_mark'
-                elif RX == None:
-                    RX='NULL'
-                    RY='NULL'
-                    HZ='NULL'
-                    HX='NULL'
-                    HY='NULL'
-                    Range='NULL'
-                    Error='NULL'
-                    point_label='single_image_mark'
-                else:
-                    point_label='range_to_target'
-                sql="INSERT INTO points (project, deployment_ID,frame_number, target_number,  point_label, LX, LY, RX, RY, X, Y, Z, Range, Error)  VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+frame_number+","+target_number+",'"+point_label+"',"+LX+","+LY+","+RX+","+RY+","+HX+","+HY+","+HZ+","+Range+","+Error+")"
-                self.dataDB.dbExec(sql)
-                if not Length==None:
-                    # this is  line data
-                    line_label='length'
-                    self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error)  "+
-                                    "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+frame_number+","+target_number+",'"+line_label+"',"+LHX+","+LHY+","+LTX+","+LTY+","+RHX+","+RHY+","+
-                                    RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+")")
-            self.dataDB.dbExec("COMMIT;")
-            # now delete target table extra fields
-            dropfileds=['LX','LY','RX','RY','Range','Error','Length','LHX','LHY','LTX','LTY','RHX','RHY','RTX','RTY','HX','HY','HZ','TX','TY','TZ']
-            for field in dropfileds:
-                self.dataDB.dbExec("ALTER TABLE TARGETS DROP COLUMN "+field+';')
+        # points and lengths have their own tables: an older deployment has them in targets
+        dbupgrade.upgrade(self.dataDB.db, self.baseDir+'/schema/v3ChangesToDB.db.sql')
 
         # measurement names
         query = self.dataDB.dbQuery("PRAGMA table_info('LINES')")

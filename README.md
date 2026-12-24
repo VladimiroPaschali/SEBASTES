@@ -95,6 +95,8 @@ SEBASTES/
 
 The empty `Application.db` is built from `application/schema/Application.db.sql`. That schema was reconstructed from the queries in the code, so it may differ in small ways from the NOAA original.
 
+A deployment made with an older SEBASTES, which kept points and lengths in the `targets` table, is upgraded the first time you open it. A copy of its database as it was stays in the `data` folder, with the extension `.bak-before-v3`.
+
 ## First-time setup
 
 On the first start SEBASTES tells you it created an empty `Application.db`. Before you can load any data you need a species collection, a profile and a project.
