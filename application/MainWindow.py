@@ -708,6 +708,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measureChip.setObjectName('measureChip')
         self.measureChip.setProperty('level', 'ok')
         self.measureChip.hide()
+        # the fish and figures of a length in the chip, to show it again when a link renames the fish
+        self.chipLine=None
         bar.insertPermanentWidget(0, self.measureChip)
         self.recordBtn.toggled.connect(self.updateStatusMode)
         self.trainBtn.toggled.connect(self.updateStatusMode)
@@ -1127,6 +1129,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         range and epi are always in the tooltip. The colour follows e: green below CHIP_OK_BELOW, amber below
         CHIP_WARN_BELOW, else red.
         '''
+        self.chipLine=None
         parts=[name]
         details=[]
         if length is not None:
@@ -1151,7 +1154,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             "Green: e below %g px, amber: below %g px, red: %g px or more." % (CHIP_OK_BELOW, CHIP_WARN_BELOW, CHIP_WARN_BELOW))
         self.measureChip.show()
 
-    def showLineChip(self, name):
+    def showLineChip(self, name, target):
         '''
         showLineChip shows the chip for the length just computed (calculate('line'), left in self.targetStereoData).
         '''
@@ -1162,6 +1165,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             rng=sqrt(((data[11]+data[14])/2)**2+((data[12]+data[15])/2)**2+((data[13]+data[16])/2)**2)
             epi=self.epipolarMismatch([((data[3], data[4]), (data[7], data[8])), ((data[5], data[6]), (data[9], data[10]))])
             self.showMeasureChip(name, data[2], rng, length=data[0], epi=epi)
+            self.chipLine=((int(self.frameText()), target), (data[2], rng, data[0], epi))
         except Exception:
             traceback.print_exc()
 
@@ -1178,6 +1182,16 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def clearMeasureChip(self):
         self.measureChip.hide()
         self.measureChip.setText('')
+        self.chipLine=None
+
+    def renameMeasureChip(self, fish):
+        if self.chipLine is None:
+            return
+        observation, values=self.chipLine
+        if observation in targetlinks.members(self.dataDB.db, self.deployment, fish):
+            name=targetlinks.fish_name(self.dataDB.db, self.deployment, fish)
+            self.showMeasureChip(name, *values)
+            self.chipLine=(observation, values)
 
     def speciesKeyButtons(self):
         # the species buttons the number keys select: the first nine that are shown in the tab on screen
@@ -3295,7 +3309,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.updateFishGuide()
         name=self.nameMeasurement(self.fishTarget, label)
         self.refreshObservationLabels()
-        self.showLineChip(name)
+        self.showLineChip(name, self.fishTarget)
         # the chip shows the name and the length too: the notice goes when it would push the prompt out of the status bar
         notice=name+': '+label+' '+str(round(self.targetStereoData[0], 2))+' cm saved. '
         prompt=self.statusBar.currentMessage()
@@ -3575,7 +3589,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                         ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+")")
                             name=self.nameMeasurement(self.currentTarget, self.measurementBox.currentText())
                             self.refreshObservationLabels()
-                            self.showLineChip(name)
+                            self.showLineChip(name, self.currentTarget)
                         self.measureBtn.setChecked(False)
 
                 else: # line is drawn on only one side
@@ -3670,7 +3684,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                             ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+")")
                                 name=self.nameMeasurement(self.currentTarget, self.measurementBox.currentText())
                                 self.refreshObservationLabels()
-                                self.showLineChip(name)
+                                self.showLineChip(name, self.currentTarget)
                             self.measureBtn.setChecked(False)
 
 
@@ -4169,6 +4183,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.refreshView()
         self.pickLinkTarget(frame, target)
         self.refreshObservationLabels()
+        self.renameMeasureChip((frame, target))
         self.statusBar.showMessage(f'Linked {name or "fish"} · frames {source[0]} and {frame}', 4500)
 
     def deleteLink(self):
@@ -4196,6 +4211,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if self.showDataCheck.isChecked():
             self.datadlg.refreshView()
         self.refreshObservationLabels()
+        self.renameMeasureChip(child)
         self.statusBar.showMessage(f'Link removed: from frame {frame} on this fish is now {name}', 4500)
 
     def metadataSelAction(self):

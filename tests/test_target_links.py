@@ -213,6 +213,20 @@ class TargetLinkTests(unittest.TestCase):
         dialog.targetModel.clear()
         dialog.deleteLater()
 
+    def test_the_chip_follows_the_name_a_link_gives(self):
+        window = self.window
+        self.click()
+        window.targetStereoData = [12.0, 0, 0.1] + [1.0] * 14
+        window.showLineChip('Fish 2', 1)
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.leftImageFrames = [0, 1]
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(1)
+        execute(self.db, "UPDATE targets SET fish_name='Ann' WHERE target_number=1")
+        self.click()
+        self.assertTrue(window.measureChip.text().startswith('Ann '), window.measureChip.text())
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')
