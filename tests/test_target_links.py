@@ -145,6 +145,31 @@ class TargetLinkTests(unittest.TestCase):
 
     undoKey = fixture.AnnotationUndoTests.undoKey
 
+    def test_a_fish_is_not_marked_twice_in_a_frame_and_measuring_ends_link(self):
+        window = self.window
+        self.click(shift=True)
+        self.click(right=True, x=55)
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            QTest.keyClick(window, Qt.Key_Escape)
+        self.add_fish(1, 1, 'Fish 1')
+        targetlinks.link(self.db, self.dep, (0, 1), (1, 1))
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.leftImageFrames = [0, 1]
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(1)
+        for shift in (False, True):
+            self.click(shift=shift, x=150)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM targets'), [(2,)])
+        self.assertEqual(window.pairPoints, [])
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(0)
+        window.showMeasurement(0, 1)
+        self.assertTrue(window.linkBtn.isChecked())
+        window.measureBtn.setEnabled(True)
+        window.measureBtn.trigger()
+        self.assertFalse(window.linkBtn.isChecked())
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')

@@ -2801,6 +2801,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             elif not canMark:
                 self.updateLinkDisplay()
                 return
+            elif int(self.frameText()) in (frame for frame, _ in targetlinks.members(self.dataDB.db, self.deployment, tuple(self.linkData))):
+                self.statusBar.showMessage('This fish already has a target in this frame. Click it, or press Esc to mark another fish.', 4500)
+                return
         # selection code
         if button==Qt.MouseButton.RightButton:
             # first deselect everything
@@ -4038,6 +4041,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     "Then press Measure Target and draw the length in both images.")
                 self.measureBtn.setChecked(False)
                 return
+            if self.linkBtn.isChecked():
+                self.cancelLink()
                     # find line marks
             t=self.currentTarget
             label=self.measurementBox.currentText()
