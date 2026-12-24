@@ -204,6 +204,14 @@ class QImageViewer(QViewerBase):
             pass
 
 
+    def clearViewer(self):
+        """
+        clearViewer also drops the image data, so that nothing is measured on, or redrawn from, an image that is not shown.
+        """
+        self.image.sourceData = self.image.imageData_ = self.image.enhancedData = None
+        super().clearViewer()
+
+
     def setSubsampleRect(self, qrectangle, alpha=50):
         """
         setSubsampleRect will cause the image area *outside* of the rectangle defined by

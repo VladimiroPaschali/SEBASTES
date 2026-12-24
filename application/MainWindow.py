@@ -1090,6 +1090,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         showEpipolar draws in the other image the curve on which the match of each point (clicked in imageObj) must lie.
         '''
         otherObj=self.gvRight if imageObj is self.gvLeft else self.gvLeft
+        if otherObj.image.enhancedData is None:
+            return
         size=(otherObj.imgPixmap.width(), otherObj.imgPixmap.height())
         color=QColor(theme.colors()['accentSoft'])
         for point in points:
@@ -2821,10 +2823,15 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.measurementsDock.selectTarget(None, None)
         else:
             try:
+                if self.missingImage(imageObj):
+                    return
                 if self.fishGuideActive() and imageObj!=self.fishImage():
                     # the dimmed image waits for its turn
                     return
+                otherObj=self.gvRight if imageObj==self.gvLeft else self.gvLeft
                 if self.measureBtn.isChecked():
+                    if self.computeMatchBox.isChecked() and self.missingImage(otherObj):
+                        return
                     dimLine = imageObj.startDimensionLine(clickLoc, taillength=self.guiSettings['MeasureLineTailLength'],  thickness=self.guiSettings['MeasureLineWidth'], color=self.guiSettings['TargetLineColor'])
                     self.rubberBanding = True
                     #check to see if we already have amark on this gv?
@@ -2861,6 +2868,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                         stereoClick=shiftClick or self.stereoOnlyCheckBox.isChecked() or self.fishStep>0
                         if stereoClick:
                             if not self.stereoAvailable():
+                                return
+                            if self.computeMatchBox.isChecked() and not self.pairPoints and self.missingImage(otherObj):
                                 return
                             if self.fishStep>=2:
                                 self.addTailPoint(imageObj, clickLoc)
@@ -3152,6 +3161,16 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.updateLinkDisplay()
         else:
             self.statusBar.showMessage(messages[self.fishStep])
+
+    def missingImage(self, viewer):
+        '''
+        missingImage tells the user, in the status bar, that a camera has no image of the frame on screen.
+        '''
+        if viewer.image.enhancedData is not None:
+            return False
+        camera='left' if viewer is self.gvLeft else 'right'
+        self.statusBar.showMessage('The '+camera+' camera has no image of this frame: nothing was marked.', 4000)
+        return True
 
     def startFishTail(self):
         '''
