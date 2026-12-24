@@ -170,6 +170,22 @@ class TargetLinkTests(unittest.TestCase):
         window.measureBtn.trigger()
         self.assertFalse(window.linkBtn.isChecked())
 
+    def test_removing_a_link_gives_the_later_part_a_new_id(self):
+        for frame in (0, 1, 2):
+            self.add_fish(frame, 1, 'x')
+            execute(self.db, "UPDATE targets SET species_group='Fish'")
+        targetlinks.link(self.db, self.dep, (0, 1), (1, 1))
+        targetlinks.link(self.db, self.dep, (1, 1), (2, 1))
+        self.window.leftImageFrames = [0, 1, 2]
+        # the lines of add_fish have no ends to draw
+        with patch.object(self.window, 'writeFrameData'), patch.object(self.window, 'readImage'), \
+                patch.object(self.window, 'reloadData'):
+            self.window.goToIndex(1)
+        self.window.currentTarget = 1
+        with patch.object(QMessageBox, 'question', return_value=QMessageBox.Yes):
+            self.window.deleteLink()
+        self.assertEqual(self.rows('SELECT name FROM lines ORDER BY frame_number'), [('x',), ('Fish 1',), ('Fish 1',)])
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')

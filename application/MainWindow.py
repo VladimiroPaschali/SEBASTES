@@ -4162,18 +4162,26 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         frame=int(self.frameText())
         parent=self.dataDB.dbQuery("SELECT target_link_frame,target_link FROM targets WHERE frame_number="+str(frame)+
             " AND target_number="+str(self.currentTarget)+" AND deployment_id='"+sqlQuote(self.deployment)+"'").first()
-        if parent[1] is None:
+        if parent[0] is None:
             self.statusBar.showMessage('This target has no earlier link.', 4000)
             return
         if QMessageBox.question(self, 'Remove link', f'Remove the link from frame {frame}, target {self.currentTarget} '
-                f'to frame {parent[0]}, target {parent[1]}?', QMessageBox.Yes | QMessageBox.No, QMessageBox.No)!=QMessageBox.Yes:
+                f'to frame {parent[0]}, target {parent[1]}? The fish from frame {frame} on gets a new obs_id.', QMessageBox.Yes | QMessageBox.No, QMessageBox.No)!=QMessageBox.Yes:
             return
-        targetlinks.set_parent(self.dataDB.db, self.deployment, (frame, self.currentTarget), (None, None))
+        db=self.dataDB.db
+        child=(frame, self.currentTarget)
+        with targetlinks.transaction(db):
+            targetlinks.set_parent(db, self.deployment, child, (None, None))
+            # the two fish had one ID: without a new one they stay one fish in the data
+            name=targetlinks.next_name(db, self.deployment, child)
+            targetlinks.rename(db, self.deployment, child, name)
         self.markUndoHistory.clear()
         self.cancelLink()
         self.measurementsDock.refresh()
         if self.showDataCheck.isChecked():
             self.datadlg.refreshView()
+        self.refreshObservationLabels()
+        self.statusBar.showMessage(f'Link removed: from frame {frame} on this fish is now {name}', 4500)
 
     def metadataSelAction(self):
 
