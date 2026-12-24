@@ -56,6 +56,8 @@ class AnnotationUndoTests(unittest.TestCase):
                 self.window = main.SEBASTES()
         finally:
             os.chdir(oldDirectory)
+        # without a db folder (a fresh checkout) the window has no application database, and closes itself half a second later
+        self.window.appDB = self.fixture.parent.appDB
         self.window.showError = lambda: self.errors.append(__import__('traceback').format_exc())
         self.window.dataDB = dbConnection(':memory:', '', '', label=uuid4().hex, driver='QSQLITE')
         self.window.dataDB.dbOpen()
