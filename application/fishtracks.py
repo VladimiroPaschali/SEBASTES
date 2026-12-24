@@ -106,6 +106,7 @@ class TrackStore:
         self.size = size
         self.fps = fps
         self.tracks = {}
+        self.stored = False     # the tables exist
         #  a step is (text, {id: (track before, track after)}, kept, own), see change() and replay()
         self.undoSteps = []
         self.redoSteps = []
@@ -116,7 +117,8 @@ class TrackStore:
         when a track has been renamed from outside (targetlinks.rename).
         '''
         self.tracks = {}
-        if not targetlinks.has_tracks(self.db):
+        self.stored = targetlinks.has_tracks(self.db)
+        if not self.stored:
             return
         query = execute(self.db, '''SELECT track_id, fish_name, species_group, species_uncertain, closed, comment,
             annotator, time_stamp, overlay_seen FROM tracks WHERE deployment_id=? ORDER BY track_id''', (self.deployment,))
@@ -203,14 +205,15 @@ class TrackStore:
 
     def csvTables(self):
         '''
-        csvTables returns the tables [(name, header, rows)] to write as CSV files, [] without tracks.
+        csvTables returns the tables [(name, header, rows)] to write as CSV files, [] if there have never been tracks.
+        The names of the species have underscores, as in the files of fish-track-gt.
         '''
-        if not self.tracks:
+        if not self.stored:
             return []
         fish, keyframes = [], []
         for number in sorted(self.tracks):
             track = self.tracks[number]
-            species = track.species or 'unidentified_fish'
+            species = (track.species or 'unidentified fish').replace(' ', '_')
             first, last = track.first, track.last
             fish.append([self.deployment, number, species, int(track.uncertain), first, last, seconds(first, self.fps),
                          seconds(last, self.fps), seconds(last - first + 1, self.fps), len(track.keyframes),
@@ -482,6 +485,7 @@ class TrackStore:
                 self.write(number, self.tracks.get(number), track)
             for table, column, row, old, name in renamed:
                 execute(self.db, f'UPDATE {table} SET {column}=? WHERE rowid=? AND {column}=?', (name, row, old))
+        self.stored = True
         for number, track in new.items():
             if track is None:
                 del self.tracks[number]

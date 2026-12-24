@@ -402,17 +402,23 @@ class FishTrackTests(unittest.TestCase):
             self.assertEqual((fish.name, len(self.store.undoSteps), self.store.redoSteps), ('Bruno', 2, []))
 
     def test_csv(self):
-        fish = self.store.add(10, (0, 0, 1920, 10), 'Sargus', annotator='me')
+        fish = self.store.add(10, (0, 0, 1920, 10), 'Diplodus sargus', annotator='me')
         self.store.setBox(fish, 30, (1, 2, 30, 40))
         self.store.setComment(fish, '=1+1')
         (_, header, rows), (_, keyHeader, keyRows) = self.store.csvTables()
         self.assertEqual(header[-2:], ['notes', 'obs_id'])
-        self.assertEqual(rows, [['dive', 1, 'Sargus', 0, 10, 30, 1.0, 3.0, 2.1, 2, 0, 0, 'me', "'=1+1", 'Sargus 1']])
+        #  fish-track-gt writes the species with underscores
+        self.assertEqual(rows, [['dive', 1, 'Diplodus_sargus', 0, 10, 30, 1.0, 3.0, 2.1, 2, 0, 0, 'me', "'=1+1",
+                                 'Diplodus sargus 1']])
         self.assertEqual(keyHeader[0], 'video')
         self.assertEqual([str(value) for value in keyRows[0]],
-                         ['dive', '1', 'Sargus', '10', '1.0', '0.0', '0.0', '1920.0', '10.0'])
+                         ['dive', '1', 'Diplodus_sargus', '10', '1.0', '0.0', '0.0', '1920.0', '10.0'])
         still = self.newStore(fps=None)
         self.assertEqual(still.csvTables()[0][2][0][6:9], ['', '', ''])
+        #  the files of the fish that were deleted must not stay as they were
+        self.store.delete(fish)
+        for store in (self.store, self.newStore()):
+            self.assertEqual([(name, rows) for name, header, rows in store.csvTables()], [('fish', []), ('keyframes', [])])
 
     def importData(self, **changes):
         fish = [{'id': number, 'species': species, 'species_uncertain': number == 2, 'closed': number == 1,
