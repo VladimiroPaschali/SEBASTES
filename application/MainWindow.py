@@ -3991,6 +3991,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         for name, in query:
             if name:
                 return name
+        store=self.tracksDock.store
+        name=store.nameFor(int(self.frameText()), target, label) if store else None
+        if name:
+            return name
         return targetlinks.next_name(self.dataDB.db, self.deployment, (int(self.frameText()), target))
 
     def nameMeasurement(self, target, label):

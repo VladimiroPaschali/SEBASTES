@@ -166,6 +166,23 @@ class TrackStore:
                 found.append(((x - (x1 + x2) / 2) ** 2 + (y - (y1 + y2) / 2) ** 2, name))
         return min(found)[1] if found else None
 
+    def nameFor(self, frame, target, label):
+        '''
+        nameFor returns the name of the track that has the middle of this line of the left image in its box, or
+        None, also when another target of the frame has that name already.
+        '''
+        query = execute(self.db, '''SELECT lx1, ly1, lx2, ly2 FROM lines
+            WHERE deployment_id=? AND frame_number=? AND target_number=? AND line_label=?''',
+            (self.deployment, frame, target, label))
+        if not query.next():
+            return None
+        x1, y1, x2, y2 = (float(query.value(i)) for i in range(4))
+        track = self.at(frame, (x1 + x2) / 2, (y1 + y2) / 2)
+        if track is None or any(where == frame and other != target
+                                for _, where, other, _ in self.observations(track.name)):
+            return None
+        return track.name
+
     def freeName(self, species):
         return targetlinks.free_name(self.db, self.deployment, species)
 
