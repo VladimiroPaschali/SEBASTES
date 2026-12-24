@@ -7,7 +7,7 @@ from measurementsdock import NAME
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 
 class KeyboardMouseTests(unittest.TestCase):
@@ -136,6 +136,20 @@ class KeyboardMouseTests(unittest.TestCase):
             window.imageSlider.setValue(1)
             window.moveSlider()
         self.assertEqual(window.statusBar.currentMessage(), 'Last frame.')
+
+    def test_record_off_closes_the_data_window_and_unchecks_its_button(self):
+        window = self.window
+        window.toggleRecord()
+        window.datadlg = QDialog(window)
+        window.datadlg.refreshView = lambda: None
+        window.showDataCheck.setEnabled(True)
+        window.showDataCheck.setChecked(True)
+        self.assertFalse(window.datadlg.isHidden())
+        window.recordBtn.setChecked(False)
+        window.toggleRecord()
+        self.assertTrue(window.datadlg.isHidden())
+        self.assertFalse(window.showDataCheck.isChecked())
+        window.datadlg = None
 
 
 if __name__ == '__main__':

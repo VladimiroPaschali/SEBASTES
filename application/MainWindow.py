@@ -1702,6 +1702,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def closeDataWindow(self):
         if self.datadlg is None:
             return
+        self.showDataCheck.setChecked(False)
         self.datadlg.hide()
         # its tables read the database that is about to be closed
         for model in (self.datadlg.frameModel, self.datadlg.metadataModel, self.datadlg.targetModel):
@@ -4034,10 +4035,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.clearMarks()
             self.showAnnotations()
 
-            try:
-                self.datadlg.hide()
-            except:
-                pass
+            self.showDataCheck.setChecked(False)
                 
             for widget in self.recordEnableWidgets:
                 widget.setEnabled(False)
