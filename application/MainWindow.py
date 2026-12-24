@@ -3504,6 +3504,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
             dimLine = imageObj.endDimensionLine()
             self.rubberBanding = False
+            if dimLine.getLine().length()<1:
+                # a click without a drag is not a line
+                self.lineMarks.pop(dimLine, None)
+                imageObj.removeItem(dimLine)
+                self.activeLine[imageObj]=None
+                self.statusBar.showMessage('Hold the button down and drag from one end of the fish to the other.', 4000)
+                return
             self.activeLine[imageObj] = dimLine
             if self.measureBtn.isChecked():
                 if not self.activeLine[self.gvLeft]==None and not self.activeLine[self.gvRight]==None:
@@ -4373,7 +4380,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 
                 query = self.dataDB.dbQuery("SELECT target_number, species_group FROM targets WHERE frame_number="+
                 self.frameText()+" AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                targetToDelete=[]
+                badLines=[]
                 for target_number, species_group in query:
                     # points
                     query1 = self.dataDB.dbQuery("SELECT point_label, LX, LY, RX, RY FROM points WHERE frame_number="+
@@ -4444,29 +4451,25 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                         else:# this is a measurement line associated with a target
                             col=self.guiSettings['TargetLineColor']
         #                print(query.value(2).toString())
+                        if (LX1, LY1)==(LX2, LY2) or (RX1, RY1)==(RX2, RY2):# saved by older versions
+                            QMessageBox.warning(self, "ERROR", "Target "+target_number+" has a "+str(line_label)+" line that starts and ends at the same point, which is an Error.  The line will be deleted.")
+                            badLines.append((int(target_number), line_label))
+                            continue
                         stPoint=QPointF(float(LX1), float(LY1))
                         endPoint=QPointF(float(LX2), float(LY2))
-                        if stPoint==endPoint:# this will be prevented in the future!
-                            QMessageBox.warning(self, "ERROR", "This Target has a dimension line that starts and ends at the same point, which is an Error.  The target will be deleted.")
-                            targetToDelete.append(target_number)
-                            continue
                         lineObjsL=self.gvLeft.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'], thickness=self.guiSettings['MeasureLineWidth'],  color=col)
                         self.lineMarks.update({lineObjsL:[int(target_number),  self.gvLeft, line_label]})
                         # right image
                         stPoint=QPointF(float(RX1), float(RY1))
                         endPoint=QPointF(float(RX2), float(RY2))
-                        if stPoint==endPoint:# this will be prevented in the future!
-                            QMessageBox.warning(self, "ERROR", "This Target has a dimension line that starts and ends at the same point, which is an Error.  The target will be deleted.")
-                            targetToDelete.append(target_number)
-                            continue
                         lineObjs=self.gvRight.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'], thickness=self.guiSettings['MeasureLineWidth'], color=col)
                         self.lineMarks.update({lineObjs:[int(target_number),  self.gvRight, line_label]})
 
-                # delete bad target (temporary)
-                for t in targetToDelete:
-                    targetlinks.delete_target(self.dataDB, self.deployment, (int(self.frameText()), int(t)))
-                if targetToDelete:
-                    self.updateTimelineMarks()
+                for target, label in badLines:
+                    dbConnection.execute(self.dataDB.db, 'DELETE FROM lines WHERE deployment_id=? AND frame_number=? AND target_number=? AND line_label IS ?',
+                                         (self.deployment, int(self.frameText()), target, label))
+                if badLines:
+                    self.measurementsDock.refresh()
                 self.refreshObservationLabels()
                 if annotationsOnly or self.frameDataShown==self.frameText():
                     # the same frame drawn again (Esc, a deleted mark): keep the frame data being typed

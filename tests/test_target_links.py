@@ -10,7 +10,7 @@ from unittest.mock import patch
 import test_annotation_undo as fixture
 import targetlinks
 from dbConnection import execute
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 from measurementsdock import FRAME, NAME, SPECIES
@@ -101,6 +101,27 @@ class TargetLinkTests(unittest.TestCase):
                 self.assertEqual(targetlinks.members(self.db, self.dep, observation), chain)
         self.add_fish(40, 1, 'fish 1')
         self.assertEqual(targetlinks.next_name(self.db, self.dep, (40, 1)), 'Fish 2')
+
+    def test_a_line_without_length_goes_alone(self):
+        self.click()
+        for label, x2 in (('length', 80), ('height', 60)):
+            execute(self.db, 'INSERT INTO lines(project,deployment_id,frame_number,target_number,line_label,LX1,LY1,LX2,LY2,RX1,RY1,RX2,RY2) '
+                    'VALUES(?,?,0,1,?,60,60,?,60,55,60,?,60)', (self.window.activeProject, self.dep, label, x2, x2))
+        self.window.reloadData(annotationsOnly=True)
+        self.assertEqual(self.rows('SELECT line_label FROM lines'), [('length',)])
+        self.assertEqual(self.rows('SELECT target_number FROM targets'), [(1,)])
+
+    def test_a_click_without_a_drag_saves_no_line(self):
+        window = self.window
+        self.click(shift=True)
+        self.click(right=True, x=55)
+        window.fishStep = 0
+        window.measureBtn.setEnabled(True)
+        window.measureBtn.setChecked(True)
+        for view in (window.gvLeft, window.gvRight):
+            window.imageClick(view, QPointF(60, 60), Qt.LeftButton, Qt.NoModifier, [])
+            window.imageUnClick(view, QPointF(60, 60), Qt.LeftButton, Qt.NoModifier)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM lines'), [(0,)])
 
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
