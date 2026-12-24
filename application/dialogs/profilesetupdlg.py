@@ -12,6 +12,8 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def __init__(self, parent=None):
         super(ProfileSetupDlg, self).__init__(parent)
         self.setupUi(self)
+        for btn in self.findChildren(QPushButton):
+            btn.setAutoDefault(False)
         # pass in profile database
         self.appDB=parent.appDB
         self.activeProfile=parent.activeProfile
