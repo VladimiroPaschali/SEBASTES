@@ -28,8 +28,8 @@ class DirectEditDBDlg(QDialog, ui_EditDBDlg.Ui_editDBDlg):
         self.updateSQLBtn.clicked.connect(self.buildSQL)
         self.deleteSQLBtn.clicked.connect(self.buildSQL)
         
-        self.updateTableBox.activated.connect(self.populateBoxes)
-        self.deleteTableBox.activated.connect(self.populateBoxes)
+        self.updateTableBox.activated.connect(self.populateFields)
+        self.deleteTableBox.activated.connect(self.populateFields)
         self.updateSignBox.activated.connect(self.setupQueryWhereItem)
         self.deleteSignBox.activated.connect(self.setupQueryWhereItem)
         self.updateConditionFieldBox.activated.connect(self.setupQueryWhereItem)
@@ -46,7 +46,7 @@ class DirectEditDBDlg(QDialog, ui_EditDBDlg.Ui_editDBDlg):
         self.deleteSignBox.addItems(['=', '>', '<','<>'])
         self.updateSignBox.setCurrentIndex(0)
         self.deleteSignBox.setCurrentIndex(0)
-        self.setupQueryWhereItem()
+        self.populateBoxes()
         
     def dbChoice(self):
         if self.appRadio.isChecked():
@@ -55,6 +55,7 @@ class DirectEditDBDlg(QDialog, ui_EditDBDlg.Ui_editDBDlg):
         elif self.locRadio.isChecked():
             self.activeDB=self.dataDB
             self.mode='local'
+        self.populateBoxes()
 
             #QMessageBox.warning(self, "ERROR", 'you havent selected a deployment, no local data to edit')
     def actionChoice(self):
@@ -66,19 +67,15 @@ class DirectEditDBDlg(QDialog, ui_EditDBDlg.Ui_editDBDlg):
         else:
             if self.deleteBtn.isChecked():
                 self.deleteFrame.show()
-        self.populateBoxes()
     
     def populateBoxes(self):
         if self.mode=='application':
-            self.updateTableBox.addItems(['PROJECTS', 'PROFILES',  'PROFILE_SETTINGS', 'SETTING_DESCRIPTIONS', 'METADATA_GROUPS','FRAME_METADATA_SETUP',  'SPECIES_COLLECTIONS', 'SPECIES_SETUP'])
-            self.updateTableBox.setCurrentIndex(0)
-            self.deleteTableBox.addItems(['PROJECTS', 'PROFILES',  'PROFILE_SETTINGS', 'SETTING_DESCRIPTIONS', 'METADATA_GROUPS','FRAME_METADATA_SETUP',  'SPECIES_COLLECTIONS', 'SPECIES_SETUP'])
-            self.deleteTableBox.setCurrentIndex(0)
+            tables=['PROJECTS', 'PROFILES',  'PROFILE_SETTINGS', 'SETTING_DESCRIPTIONS', 'METADATA_GROUPS','FRAME_METADATA_SETUP',  'SPECIES_COLLECTIONS', 'SPECIES_SETUP']
         else:
-            self.updateTableBox.addItems(['BOUNDING_BOXES',  'DEPLOYMENT',  'FRAMES',  'FRAME_METADATA', 'TARGETS'])
-            self.updateTableBox.setCurrentIndex(0)
-            self.deleteTableBox.addItems(['BOUNDING_BOXES',  'DEPLOYMENT',  'FRAMES',  'FRAME_METADATA', 'TARGETS'])
-            self.deleteTableBox.setCurrentIndex(0)
+            tables=['BOUNDING_BOXES',  'DEPLOYMENT',  'FRAMES',  'FRAME_METADATA', 'TARGETS']
+        for box in [self.updateTableBox, self.deleteTableBox]:
+            box.clear()
+            box.addItems(tables)
         self.populateFields()
         
     def populateFields(self):

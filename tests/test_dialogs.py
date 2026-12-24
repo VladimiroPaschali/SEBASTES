@@ -6,6 +6,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import test_project_setup as setup
+from dbConnection import dbConnection
 from PySide6.QtCore import SIGNAL, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QPushButton
@@ -107,6 +108,35 @@ class EditSpeciesTests(DialogCase):
         dialog.nextBtn.click()
         dialog.changeBtn.click()
         self.assertEqual(species(), ['Other', "a'b", "a'b"])
+
+
+class EditDatabaseTests(DialogCase):
+    def test_the_chosen_table_stays_chosen_and_each_database_lists_its_tables(self):
+        self.parent.dataDB = dbConnection(':memory:', '', '', label=uuid4().hex, driver='QSQLITE')
+        self.parent.dataDB.dbOpen()
+        self.addCleanup(self.parent.dataDB.dbClose)
+        for statement in (setup.ROOT / 'application/schema/Project.db.sql').read_text().split(';'):
+            if statement.strip():
+                self.parent.dataDB.dbExec(statement)
+        self.parent.dataDB.dbExec("INSERT INTO targets (frame_number) VALUES (NULL)")
+        dialog = directeditDBdlg.DirectEditDBDlg(self.parent)
+        for radio in (dialog.appRadio, dialog.locRadio, dialog.appRadio):
+            radio.click()
+            dialog.updateBtn.click()
+            for index in range(dialog.updateTableBox.count()):
+                for box in (dialog.updateTableBox, dialog.deleteTableBox):
+                    box.setCurrentIndex(index)
+                    box.activated.emit(index)
+                    self.assertEqual(box.currentIndex(), index)
+                for field in range(dialog.updateConditionFieldBox.count()):
+                    dialog.updateConditionFieldBox.setCurrentIndex(field)
+                    dialog.updateConditionFieldBox.activated.emit(field)
+                table = dialog.updateTableBox.currentText()
+                database = self.parent.dataDB if radio is dialog.locRadio else self.parent.appDB
+                columns = [row[1] for row in database.dbQuery("PRAGMA table_info('%s')" % table)]
+                listed = [dialog.updateFieldBox.itemText(i) for i in range(dialog.updateFieldBox.count())]
+                self.assertEqual(listed, columns, table)
+            self.assertEqual(dialog.updateTableBox.count(), 5 if radio is dialog.locRadio else 8)
 
 
 class GuiSettingTests(DialogCase):
