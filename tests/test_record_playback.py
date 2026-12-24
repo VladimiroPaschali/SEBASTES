@@ -94,6 +94,21 @@ class RecordPlaybackTests(unittest.TestCase):
         self.assertEqual(window.frameText(), '0')
         self.assertEqual(self.count('lines'), 1)
 
+    def test_gui_settings_apply_at_once_outside_record_and_survive_a_bad_playback_scale(self):
+        window = self.window
+        window.recordBtn.setChecked(False)
+        window.toggleRecord()
+        window.playSpeedSlider.setValue(10)
+        for stored, speed in (('2', 20), ('0', 10), ('-1', 10), ('fast', 10), ('nan', 10)):
+            settings = dict(window.guiSettings, PlaybackSpeedAdjust=stored)
+            with patch.object(annotation_fixture.main.guisettingdlg, 'GuiSettingDlg') as dialog, \
+                    patch.object(window, 'showAnnotations') as redraw:
+                dialog.return_value.exec.return_value = True
+                dialog.return_value.guiSettings = settings
+                window.getGuiSettings()
+            self.assertEqual((window.playSpeed, window.playTimer.interval()), (speed, 1000 // speed))
+            self.assertTrue(redraw.called)
+
     def test_read_only_playback_does_not_write_recorded_frames(self):
         window = self.window
         window.recordBtn.setChecked(False)

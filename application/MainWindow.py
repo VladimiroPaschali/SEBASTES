@@ -1241,8 +1241,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         dlg=guisettingdlg.GuiSettingDlg(self)
         if dlg.exec():
             self.guiSettings=dlg.guiSettings
+            self.speedSet()
             if self.recordBtn.isChecked():
                 self.__changeImage()
+            else:
+                self.showAnnotations()
                 
     def getGridSetup(self):
         from dialogs import gridsetupdlg
@@ -1575,7 +1578,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         txt=''
         for line in t:
             txt=txt+line+'\n'
-        print(txt)
+        try:
+            print(txt)
+        except Exception:
+            # a console that can't write the text must not swallow the message
+            pass
         QMessageBox.warning(self, "ERROR", txt)
 
 
@@ -2381,7 +2388,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.mousebits=[imageObj, location, modifier]
 
     def speedSet(self):
-        self.playSpeed=float(self.playSpeedSlider.value())*(float(self.guiSettings['PlaybackSpeedAdjust']))
+        try:
+            scale=float(self.guiSettings['PlaybackSpeedAdjust'])
+        except (TypeError, ValueError):
+            scale=0
+        if not 0<scale<inf:
+            # also for the settings dialog and for the value stored on exit
+            scale=self.guiSettings['PlaybackSpeedAdjust']=1.0
+        self.playSpeed=float(self.playSpeedSlider.value())*scale
         self.playTimer.setInterval(int(1./self.playSpeed*1000))
         # restart the playback clock at the new speed
         self.playStartIndex=None
@@ -5018,6 +5032,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.appSettings.setValue('zoomwinposition', self.closeup.pos())
         self.appSettings.setValue('copyimagedir', self.__copyImageDir)
         # stash gui settings
+        self.appSettings.setValue('MeasureLineWidth',self.guiSettings['MeasureLineWidth'])
         self.appSettings.setValue('MeasureLineTailLength',self.guiSettings['MeasureLineTailLength'])
         colstr=str(self.guiSettings['TargetLineColor'][0])+","+str(self.guiSettings['TargetLineColor'][1])+","+str(self.guiSettings['TargetLineColor'][2])
         self.appSettings.setValue('TargetLineColor', colstr)
