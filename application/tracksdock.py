@@ -192,6 +192,7 @@ class TracksDock(QDockWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked | QAbstractItemView.EditTrigger.EditKeyPressed)
         self.table.setItemDelegateForColumn(TRACK, LifeDelegate(self))
         header = self.table.horizontalHeader()
+        header.setHighlightSections(False)
         header.setMinimumSectionSize(64)
         header.setStretchLastSection(True)
         for column, width in enumerate((130, 150, 70, 70, 160)):
