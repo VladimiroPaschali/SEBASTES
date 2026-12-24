@@ -55,7 +55,7 @@ def shortcutGroups(window):
         ]),
         ('Editing (while recording)', [
             ('Right-click', 'Select a mark and its pair in the other image'),
-            ('Delete', 'Delete the selected mark and its data'),
+            ('Delete', 'Delete the selected mark and its data (in the Measurements table, the highlighted rows)'),
             (shortcutText(window.linkBtn), 'Link the same fish across any two frames. Choose a fish in Measurements or on the image. Esc cancels.'),
             ('Double-click', 'Species button: choose another species for the button'),
             ('Double-click / F2', 'Measurements panel: rename the measurement'),

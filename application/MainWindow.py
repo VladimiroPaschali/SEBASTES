@@ -329,7 +329,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.playSpeedBox.valueChanged.connect(self.playSpeedSlider.setValue)
         self.imageSlider.valueChanged.connect( self.__changeImage)
         self.imageSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # a click on the timeline, or Enter in a field of the playback bar, gives the keys back to the images
         
 
         self.adjLeftBtn.clicked.connect(self.showAdjustmentsDialog)
@@ -3753,7 +3752,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         return self.frameBox.text()
 
     def focusImage(self, *args):
-        (self.gvRight if self.activeGV=='Right' else self.gvLeft).setFocus()
+        view=self.gvRight if self.activeGV=='Right' else self.gvLeft
+        if view.window() is self:
+            view.setFocus()
+        elif self.focusWidget() is not None:
+            # detached cameras: this window takes the keys as long as no field of it holds them
+            self.focusWidget().clearFocus()
 
     def restoreFrameBox(self):
         # a number typed in the Frame box and not confirmed with Enter is dropped when the box loses the focus

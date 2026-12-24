@@ -151,6 +151,40 @@ class KeyboardMouseTests(unittest.TestCase):
         self.assertFalse(window.showDataCheck.isChecked())
         window.datadlg = None
 
+    def test_keys_work_after_enter_and_the_timeline_with_the_cameras_detached(self):
+        window = self.window
+        window.showViews()
+        window.minFr, window.maxFr, window.leftImageDict = 0, 1, {}
+        for detached in (False, True):
+            if detached:
+                window.cameraPanelAction.setEnabled(True)
+                window.cameraPanelAction.trigger()
+            window.activateWindow()
+            QApplication.processEvents()
+            window.frameBox.setFocus()
+            window.frameBox.setText('0')
+            with patch.object(QMessageBox, 'warning'):
+                QTest.keyClick(window.frameBox, Qt.Key_Return)
+            self.assertIsNot(QApplication.focusWidget(), window.frameBox, detached)
+        window.cameraWindow.close()
+        window.activateWindow()
+        window.toggleRecord()
+        window.recordBtn.setChecked(False)
+        window.toggleRecord()
+        window.recordBtn.setEnabled(True)
+        window.spcButtons[0].setChecked(False)
+        window.showSpeciesButtons(1)
+        window.frameBox.setEnabled(True)
+        window.frameBox.setFocus()
+        QTest.mouseClick(window.imageSlider, Qt.LeftButton)
+        with patch.object(window, 'readImage', return_value='test-image'):
+            for key in (Qt.Key_R, Qt.Key_1, Qt.Key_R):
+                QTest.keyClick(QApplication.focusWidget() or window, key)
+                if key == Qt.Key_1:
+                    self.assertTrue(window.recordBtn.isChecked())
+                    self.assertTrue(window.spcButtons[0].isChecked())
+        self.assertFalse(window.recordBtn.isChecked())
+
 
 if __name__ == '__main__':
     unittest.main()
