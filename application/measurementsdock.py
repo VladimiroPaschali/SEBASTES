@@ -238,6 +238,9 @@ class MeasurementsDock(QDockWidget):
         self.filling = True
         self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
+        #  the columns fit their contents once, at the end, not again for each cell
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         deployment = sqlQuote(self.deployment)
         speciesRows = self.dataDB.dbQuery("SELECT DISTINCT species_group FROM targets WHERE deployment_id='"
                                          +deployment+"' AND species_group IS NOT NULL")
@@ -248,9 +251,9 @@ class MeasurementsDock(QDockWidget):
         query = self.dataDB.dbQuery("SELECT l.rowid, l.name, l.frame_number, l.target_number, t.species_group, l.line_label, l.length "+
             "FROM lines l LEFT JOIN targets t ON t.deployment_id=l.deployment_id AND t.frame_number=l.frame_number AND t.target_number=l.target_number "+
             "WHERE l.deployment_id='"+deployment+"' ORDER BY l.frame_number, l.target_number")
-        for rowid, name, frame, target, species, label, length in query:
-            row = self.table.rowCount()
-            self.table.insertRow(row)
+        measurements = list(query)
+        self.table.setRowCount(len(measurements))
+        for row, (rowid, name, frame, target, species, label, length) in enumerate(measurements):
             values = [name or '', species or '', self.number(length), int(frame)]
             for col, value in enumerate(values):
                 item = QTableWidgetItem()
@@ -266,6 +269,7 @@ class MeasurementsDock(QDockWidget):
                 self.table.setItem(row, col, item)
             self.updateSpeciesWarning(row)
         self.table.setSortingEnabled(True)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.filling = False
         self.applyFilters()
         self.table.scrollToBottom()
@@ -295,7 +299,7 @@ class MeasurementsDock(QDockWidget):
             speciesItem.setIcon(self.table.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning))
             speciesItem.setToolTip(message)
             speciesItem.setData(Qt.ItemDataRole.AccessibleDescriptionRole, message)
-        else:
+        elif speciesItem.toolTip():
             speciesItem.setIcon(QIcon())
             speciesItem.setToolTip('')
             speciesItem.setData(Qt.ItemDataRole.AccessibleDescriptionRole, None)
