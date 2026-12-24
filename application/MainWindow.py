@@ -120,6 +120,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.radioBtnTags2=[self.radioButton2_1, self.radioButton2_2, self.radioButton2_3, self.radioButton2_4, self.radioButton2_5, self.radioButton2_6,
                            self.radioButton2_7, self.radioButton2_8, self.radioButton2_9, self.radioButton2_10]
         self.radioBtnTags3=[self.radioButton3_1, self.radioButton3_2]
+        # arrow keys step through the frames: on a focused radio button they would change the answer
+        for button in self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes:
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.metadataStickyBox.setEnabled(False)
         self.metadataWidgets=[self.exclusiveRadioBox1, self.exclusiveRadioBox2, self.exclusiveRadioBox3, self.metadataStickyBox, self.extraMetadataFrame]
         self.metadataTypesDict={}
@@ -244,7 +247,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # the docks can be closed: the View menu opens them again (its entries are disabled for docks that can't be closed)
         dockFeatures=QDockWidget.DockWidgetFeature.DockWidgetClosable | QDockWidget.DockWidgetFeature.DockWidgetFloatable | QDockWidget.DockWidgetFeature.DockWidgetMovable
         self.metadataDockWidget.setFeatures(dockFeatures)
+        scroll=QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        scroll.setWidget(self.metadataDockWidget.widget())
+        self.metadataDockWidget.setWidget(scroll)
         self.metadataDockWidget.hide()
+        self.metadataDockWidget.toggleViewAction().setEnabled(False)
         self.speciesDockWidget.setFeatures(dockFeatures)
         self.speciesDockWidget.hide()
         # species buttons next to the left image, Measurements panel next to the right one
@@ -1362,6 +1372,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.metadataCheckBox.setChecked(True)
             else:
                 self.metadataCheckBox.setChecked(False)
+                self.metadataDockWidget.hide()
+            self.metadataDockWidget.toggleViewAction().setEnabled(self.metadataCheckBox.isChecked())
                 
             if self.metadataCheckBox.isChecked():
                 self.metadataDockWidget.setWindowTitle(self.metadataGroup)
@@ -1463,6 +1475,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     if cnt<len(self.checkBoxList):
                         if self.checkBoxList[cnt]!='':
                             btn.setText(self.checkBoxList[cnt])
+                            btn.show()
                         else:
                             btn.hide()
                     else:
@@ -1472,8 +1485,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 cnt=0
                 for label in self.metadataLineEditLabels:
                     if cnt<len(self.lineEditList):
-                        if self.lineEditList!='':
+                        if self.lineEditList[cnt]!='':
                             label.setText(self.lineEditList[cnt])
+                            label.show()
+                            self.metadataLineEdits[cnt].show()
                         else:
                             label.hide()
                             self.metadataLineEdits[cnt].hide()
@@ -1659,6 +1674,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measurementsDock.setDeployment(None, None)
         self.recordBtn.setChecked(False)
         self.recordingOn=False
+        self.metadataDockWidget.toggleViewAction().setEnabled(False)
         self.recordBtn.setEnabled(False)
         self.playBtn.setEnabled(False)
         self.copyBtn.setEnabled(False)
@@ -3625,10 +3641,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             if not self.metadataStickyBox.isChecked():# reset the boxes
                 self.clearAutoExclusiveRadioBtnBoxes()
                 for box in self.metadataCheckBoxes:
-                    if box.isVisible():
+                    if not box.isHidden():
                         box.setChecked(False)
             for box in self.metadataLineEdits:
-                if box.isVisible():
+                if not box.isHidden():
                     box.setText('')
 
     def clearSpeciesSelection(self):
@@ -4167,6 +4183,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                             "','Checked','"+sqlQuote(self.annotator)+"')")
                             break # we can do this caouse its autoexclusive!
                                     
+                if 'ExclusiveRadioBox3' in self.metadataTypesDict:
                     for rBtn in self.radioBtnTags3:
                         if rBtn.isChecked():
                             mdt_tag=rBtn.text()
@@ -4178,7 +4195,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                             
                 if 'LineEdit' in self.metadataTypesDict:
                     for i in list(range(len(self.metadataLineEdits))):
-                        if self.metadataLineEditLabels[i].isVisible():
+                        if not self.metadataLineEditLabels[i].isHidden():
                             mdt_tag=self.metadataLineEditLabels[i].text()
                             mtd_val=self.metadataLineEdits[i].text()
                             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
@@ -4187,7 +4204,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
                 if 'CheckBox' in self.metadataTypesDict:
                     for i in list(range(len(self.metadataCheckBoxes))):
-                        if self.metadataCheckBoxes[i].isVisible():
+                        if not self.metadataCheckBoxes[i].isHidden():
                             mdt_tag=self.metadataCheckBoxes[i].text()
                             if self.metadataCheckBoxes[i].isChecked():
                                 mtd_val='Checked'

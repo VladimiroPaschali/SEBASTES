@@ -8,6 +8,11 @@ from PySide6.QtGui import QKeyEvent
 import test_annotation_undo as annotation_fixture
 
 
+FIELDS = [('ExclusiveRadioBox1', 'Bottom', 'Sand'), ('ExclusiveRadioBox1', 'Bottom', 'Rock'),
+          ('ExclusiveRadioBox2', 'Slope', 'Steep'), ('CheckBox', 'Biota', 'Kelp'), ('CheckBox', 'Biota', 'Reef'),
+          ('LineEdit', 'Numbers', 'Depth'), ('LineEdit', 'Numbers', 'Note')]
+
+
 class FrameDataTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -27,6 +32,26 @@ class FrameDataTests(unittest.TestCase):
 
     def record(self):
         self.window.recordBtn.trigger()
+
+    def loadMetadata(self, group, fields):
+        window = self.window
+        for order, (element, kind, tag) in enumerate(fields):
+            window.appDB.dbExec("INSERT INTO FRAME_METADATA_SETUP VALUES('%s','%s','%s','','%s',%d)" % (group, tag, kind, element, order))
+        window.appDB.dbExec("INSERT INTO PROFILE_SETTINGS (PROFILE, SETTING, VALUE) VALUES('%s','CollectMetadata','Yes')" % group)
+        window.activeProfile = window.metadataGroup = group
+        window.speciesCollection = 'none'
+        self.assertTrue(window.loadProfile())
+
+    def fill(self):
+        window = self.window
+        window.radioButton1_2.click()
+        window.radioButton2_1.click()
+        window.checkBox1_2.setChecked(True)
+        window.lineEdit1_1.setText('12')
+        window.lineEdit1_2.setText('cold')
+
+    def metadata(self, frame):
+        return sorted(self.rows("SELECT metadata_tag,metadata_value FROM FRAME_METADATA WHERE frame_number=%d" % frame))
 
     def press(self, key):
         event = QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier)
@@ -62,6 +87,36 @@ class FrameDataTests(unittest.TestCase):
         self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), '')
         window.changeFrame(0)
         self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), 'Kelp')
+
+    def test_values_typed_with_the_dock_closed_are_saved_and_stepping_keeps_them(self):
+        window = self.window
+        self.loadMetadata('Seabed', FIELDS)
+        self.record()
+        window.metadataDockWidget.close()
+        self.fill()
+        window.changeFrame(1)
+        self.assertEqual(window.lineEdit1_1.text(), '')
+        self.assertFalse(window.checkBox1_2.isChecked())
+        saved = self.metadata(0)
+        self.assertEqual(saved, [['Depth', '12'], ['Kelp', 'Unchecked'], ['Note', 'cold'], ['Reef', 'Checked'],
+                                 ['Rock', 'Checked'], ['Steep', 'Checked']])
+        window.changeFrame(0)
+        window.changeFrame(1)
+        self.assertEqual(self.metadata(0), saved)
+
+    def test_each_profile_shows_its_own_fields(self):
+        self.loadMetadata('Small', [('CheckBox', 'Biota', 'Kelp'), ('LineEdit', 'Numbers', 'Depth')])
+        self.loadMetadata('Seabed', FIELDS + [('ExclusiveRadioBox3', 'Trawl', 'Yes')])
+        window = self.window
+        self.record()
+        window.checkBox1_2.setChecked(True)
+        window.lineEdit1_2.setText('cold')
+        window.radioButton3_1.click()
+        self.record()
+        saved = self.metadata(0)
+        self.assertIn(['Reef', 'Checked'], saved)
+        self.assertIn(['Note', 'cold'], saved)
+        self.assertIn(['Yes', 'Checked'], saved)
 
 
 if __name__ == '__main__':
