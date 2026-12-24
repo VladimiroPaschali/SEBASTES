@@ -23,6 +23,8 @@ class DeploymentOpenTests(unittest.TestCase):
         annotation_fixture.AnnotationUndoTests.setUp(self)
         self.folder = tempfile.mkdtemp().replace(os.sep, '/')
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(setup.ROOT / 'application')
         window = self.window
         window.dataDB.dbClose()
         window.dataDB = None

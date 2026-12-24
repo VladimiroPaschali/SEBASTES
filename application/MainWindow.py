@@ -1714,6 +1714,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 viewer.adjustmentDialog.reject()
         if self.dataDB is not None:
             self.writeFrameData()
+            if self.recordingOn:
+                self.frameCommentDlg.close()
+                self.recordingOn=False
             # sticky or not, nothing typed here belongs to the next deployment
             self.clearAutoExclusiveRadioBtnBoxes()
             for box in self.metadataCheckBoxes:
@@ -2145,13 +2148,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.setNavEnabled(True)
             self.showViews()
             self.fitNavBar()
+            # the first frame is the first of the slider: frame 0 of a video, the first image file of a folder of images.
+            # The slider goes there before Record, still on from an earlier deployment, reads the data of the frame
+            self.imageSlider.blockSignals(True)
+            self.imageSlider.setValue(self.imageSlider.minimum())
+            self.imageSlider.blockSignals(False)
             self.toggleRecord()
-            # the first frame is the first of the slider: frame 0 of a video, the first image file of a folder of images
-            if self.imageSlider.value()==self.imageSlider.minimum():
-                # the slider is already there (an earlier deployment) and sends no valueChanged
-                self.__changeImage()
-            else:
-                self.imageSlider.setValue(self.imageSlider.minimum())
+            self.__changeImage()
             self.playBtn.setEnabled(True)
             self.measurementsDock.setDeployment(self.dataDB, self.deployment, self.speciesList)
             if self.measurementsDock.isHidden():

@@ -126,6 +126,25 @@ class ProfileTests(unittest.TestCase):
     def storedProfiles(self):
         return self.rows('SELECT profile FROM deployment')
 
+    def test_recording_goes_on_in_the_next_deployment_without_data_of_the_last_frame_shown(self):
+        window = self.window
+        db = window.appDB
+        db.dbExec("INSERT INTO FRAME_METADATA_SETUP VALUES('NoMetadata','Reef','Biota','','CheckBox',1)")
+        db.dbExec("UPDATE PROFILE_SETTINGS SET value='Yes' WHERE setting='CollectMetadata'")
+        self.load()
+        window.recordBtn.trigger()
+        window.goToIndex(2)
+        window.metadataCheckBoxes[0].setChecked(True)
+        comment = window.frameCommentDlg
+        comment.setAttribute(Qt.WA_DontShowOnScreen)
+        comment.show()
+        self.load()
+        self.assertTrue(comment.isHidden())
+        self.assertEqual(window.frameText(), '0')
+        window.goToIndex(1)
+        self.assertEqual(self.rows("SELECT frame_number, metadata_value FROM FRAME_METADATA ORDER BY frame_number"),
+                         [['0', 'Unchecked'], ['2', 'Checked']])
+
     def test_new_profile_is_empty_and_does_not_overwrite_the_loaded_one(self):
         self.load()
         seen = []
