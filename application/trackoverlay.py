@@ -23,6 +23,9 @@ class TrackOverlay(QObject):
     def update(self):
         self.view.viewport().update()
 
+    def cancel(self):
+        return False
+
     def paint(self, painter):
         '''
         paint is called by the view after the image, the painter still in image pixels.

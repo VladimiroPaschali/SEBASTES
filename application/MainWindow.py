@@ -7,7 +7,7 @@ from PySide6.QtCore  import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from ui import ui_SEBASTES_dockable
-import pyStereoComp, dbConnection, videoSource, measurementsdock, theme, epipolar, calibration, automatch
+import pyStereoComp, dbConnection, videoSource, measurementsdock, tracksdock, theme, epipolar, calibration, automatch
 from dbConnection import sqlQuote
 import numpy as ny
 import cv2
@@ -120,6 +120,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.dataDB=None
         self.appDB=None
         self.deployment=None
+        self.tracksDock=None
         self.pairedTarget=False
         self.Habitat1=None
         self.Habitat2=None
@@ -311,6 +312,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # and the calibration says how many lengths were computed with it
         self.measurementsDock.refreshed.connect(self.updateCalibrationChip)
         self.measurementsDock.hide()
+        self.tracksDock=tracksdock.TracksDock(self)
+        self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.tracksDock)
+        self.tracksDock.hide()
+        self.menuAnnotate.addSeparator()
+        self.menuAnnotate.addAction(self.tracksDock.toggleViewAction())
         # the species buttons keep their size at the top of their tab: the ones without a species are hidden (setupSpcBtns)
         self.verticalLayout_3.addStretch(1)
         self.verticalLayout_7.addStretch(1)
@@ -421,7 +427,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if state is not None:
             self.layoutRestored=self.restoreState(state, LAYOUT_VERSION)
         # the docks open when they are needed (a deployment is loaded, Record is pressed) and the toolbar can't be closed
-        for dock in [self.speciesDockWidget, self.metadataDockWidget, self.measurementsDock]:
+        for dock in [self.speciesDockWidget, self.metadataDockWidget, self.measurementsDock, self.tracksDock]:
             dock.hide()
         self.mainToolBar.show()
 
@@ -889,7 +895,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 (self.recomputeBtn, 'recompute'), (self.trainBtn, 'training-set'), (self.clearGridBtn, 'delete'),
                 (self.monoRadio, 'mono'), (self.stereoRadio, 'stereo'), (self.epipolarCheck, 'epipolar'), (self.actionShortcuts, 'keyboard'),
                 (self.speciesDockWidget.toggleViewAction(), 'species'), (self.metadataDockWidget.toggleViewAction(), 'metadata'),
-                (self.measurementsDock.toggleViewAction(), 'measurements')]:
+                (self.measurementsDock.toggleViewAction(), 'measurements'), (self.tracksDock.toggleViewAction(), 'tracks')]:
             action.setIcon(icon(name))
         self.recordBtn.setIcon(icon('record', color='recordSoft', onColor='recordSoft'))
         self.recordToolAction.setIcon(icon('record', color='recordSoft', onColor='#ffffff'))
@@ -1899,6 +1905,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.measurementsDock.setDeployment(None, None)
             self.dataDB.dbClose()
             self.writeDatatoCSV()
+            self.tracksDock.setDeployment(None)
             self.dataDB=None
         self.clearSpeciesSelection()
         self.releaseLock()
@@ -1940,6 +1947,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.noLoad=True
         self.annotationFocus=None
         self.measurementsDock.setDeployment(None, None)
+        self.tracksDock.setDeployment(None)
         self.recordBtn.setChecked(False)
         self.recordingOn=False
         self.metadataDockWidget.toggleViewAction().setEnabled(False)
@@ -1952,7 +1960,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         for widget in self.recordEnableWidgets:
             widget.setEnabled(False)
         self.showTools(self.recordOnlyWidgets, False)
-        for dock in [self.speciesDockWidget, self.metadataDockWidget, self.measurementsDock]:
+        for dock in [self.speciesDockWidget, self.metadataDockWidget, self.measurementsDock, self.tracksDock]:
             dock.hide()
         self.maxFrame.setText('/ 0')
         self.videoMode=False
@@ -2329,6 +2337,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 if not self.layoutRestored:
                     # no saved layout: a width that shows the main columns, and not more than 30 % of the window; the user can drag its edge
                     self.resizeDocks([self.measurementsDock], [min(MEASUREMENTS_WIDTH, int(0.3*self.width()))], Qt.Orientation.Horizontal)
+            video=self.videoSources.get(self.LPath)
+            self.tracksDock.setDeployment(self.dataDB.db, self.activeProject, self.deployment,
+                    (self.gvLeft.imgPixmap.width(), self.gvLeft.imgPixmap.height()), video.fps if video else None)
             return True
         except:
             self.showError()
@@ -2810,6 +2821,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.showAnnotations()
             self.currentTarget=0
             self.updateFishGuide()
+            self.tracksDock.frameChanged()
             if self.gridSetup['PersistentGrid'] and self.gridCheck.isChecked():
                 self.gridBoxAction()
             if self.camtrawlMetadataFlag:
