@@ -244,6 +244,31 @@ class FishTrackTests(unittest.TestCase):
         self.assertEqual(fish.name, 'Sargus 1')
         self.assertStored()
 
+    def test_a_name_change_left_out_keeps_what_the_step_remembers(self):
+        self.measure(0, 1, 'A')
+        self.measure(5, 1, 'B')
+        fish = self.store.add(0, (0, 0, 10, 10), name='A')
+        self.store.rename(fish, 'B')
+        frames = lambda: self.rows('SELECT frame_number,name FROM lines WHERE frame_number<8 ORDER BY frame_number')
+
+        def meanwhile(name, step):
+            self.measure(9, 1, name)
+            step()
+            for table in ('lines', 'targets'):
+                execute(self.db, f'DELETE FROM {table} WHERE frame_number=9')
+
+        meanwhile('A', self.store.undo)
+        self.store.redo()
+        for _ in range(2):
+            self.store.undo()
+            self.assertEqual((fish.name, frames()), ('A', [(0, 'A'), (5, 'B')]))
+            self.store.redo()
+        self.store.undo()
+        meanwhile('B', self.store.redo)
+        self.store.undo()
+        self.store.redo()
+        self.assertEqual((fish.name, frames()), ('B', [(0, 'B'), (5, 'B')]))
+
     def test_a_fish_that_comes_back_does_not_take_a_name_in_use(self):
         self.store.add(0, (0, 0, 10, 10), 'Sargus')
         self.store.undo()

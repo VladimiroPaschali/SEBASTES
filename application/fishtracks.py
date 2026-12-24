@@ -406,7 +406,7 @@ class TrackStore:
             return None
         text, changes, kept, own = source[-1]
         changes = dict(changes)
-        new, renamed, keptBack, ownBack = {}, [], [], {}
+        new, renamed, keptBack, ownBack = {}, [], kept, dict(own)
         used = None
         for number, states in list(changes.items()):
             track, target = self.tracks.get(number), states[side]
