@@ -4007,9 +4007,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         dlg=annotatorDlg.AnnotatorDlg(self)
         dlg.annotator=self.annotator or 'UNID'
         dlg.annotatorEdit.setText(self.annotator or '')
-        dlg.exec()
-        self.annotator=dlg.annotator.strip() or 'UNID'
-        self.appSettings.setValue('annotator', self.annotator)
+        if dlg.exec():
+            self.annotator=dlg.annotator
+            self.appSettings.setValue('annotator', self.annotator)
+        elif not self.annotator:
+            # not remembered: the question comes back at the next start
+            self.annotator='UNID'
 
     def toggleRecord(self):
         self.markUndoHistory.clear()

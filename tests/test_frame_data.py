@@ -183,6 +183,15 @@ class FrameDataTests(unittest.TestCase):
         self.assertEqual(self.rows(species % 0), [['Fish']])
         self.assertEqual(self.rows(species % 1), [['']])
 
+    def test_an_annotator_question_that_is_cancelled_is_asked_again(self):
+        window = self.window
+        window.annotator = None
+        window.appSettings.remove('annotator')
+        with patch('dialogs.annotatorDlg.AnnotatorDlg.exec', lambda dialog: 0):
+            window.setAnnotator()
+        self.assertEqual(window.annotator, 'UNID')
+        self.assertIsNone(window.appSettings.value('annotator'))
+
     def test_selecting_a_fish_does_not_change_who_annotated_the_frame(self):
         window = self.window
         self.record()
