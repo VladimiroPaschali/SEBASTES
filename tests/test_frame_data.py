@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent
 
 import test_annotation_undo as annotation_fixture
@@ -157,6 +157,20 @@ class FrameDataTests(unittest.TestCase):
         species = "SELECT metadata_value FROM FRAME_METADATA WHERE metadata_type='SpeciesInGrid' AND frame_number=%d"
         self.assertEqual(self.rows(species % 0), [['Fish']])
         self.assertEqual(self.rows(species % 1), [['']])
+
+    def test_selecting_a_fish_does_not_change_who_annotated_the_frame(self):
+        window = self.window
+        self.record()
+        self.click()
+        window.changeFrame(1)
+        window.changeFrame(0)
+        self.record()
+        window.annotator = 'Second annotator'
+        self.record()
+        mark = next(mark for mark, info in window.pointMarks.items() if info[1] is window.gvLeft)
+        window.imageClick(window.gvLeft, QPointF(60, 60), Qt.RightButton, Qt.NoModifier, [mark])
+        window.changeFrame(1)
+        self.assertEqual(self.rows('SELECT annotator FROM frames WHERE frame_number=0'), [['Test annotator|Second annotator']])
 
 
 if __name__ == '__main__':

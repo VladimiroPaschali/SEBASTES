@@ -198,6 +198,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.camtrawlMetadataFlag=False
         self.recordingOn=False
         self.frameDataShown=None
+        self.frameAnnotators=''
         self.videoMode=False
         self.videoSources={}
         
@@ -4154,7 +4155,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             if not self.recordBtn.isChecked() and not leavingRecord:
                 return
             # get the annotator business with commas
-            current_tators=self.annotatorLabel.text()
+            current_tators=self.frameAnnotators
             # get the current frame comment
             comment=self.frameCommentDlg.commentBox.toPlainText()
 
@@ -4356,6 +4357,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     else:
                         current_tators=self.annotator
                 self.annotatorLabel.setText(current_tators)
+                self.frameAnnotators=current_tators
                 # draw targets
                 self.activeLine[self.gvLeft]=None
                 self.activeLine[self.gvRight]=None
