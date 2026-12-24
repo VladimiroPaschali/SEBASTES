@@ -26,6 +26,9 @@ class TrackOverlay(QObject):
         view.mouseMove.connect(self.move)
         view.mouseRelease.connect(self.release)
         view.viewport().installEventFilter(self)
+        #  a scroll only shifts the pixels, and a label that has no room above its box changes place
+        for bar in (view.horizontalScrollBar(), view.verticalScrollBar()):
+            bar.valueChanged.connect(lambda value: self.update())
 
     def update(self):
         self.view.viewport().update()
