@@ -194,6 +194,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.rightPB=None
         self.camtrawlMetadataFlag=False
         self.recordingOn=False
+        self.frameDataShown=None
         self.videoMode=False
         self.videoSources={}
         
@@ -3699,6 +3700,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if self.recordBtn.isChecked():
             self.writeFrameData()
             self.clearValues()
+        self.frameDataShown=None
         self.imageSlider.setValue(frameIndex)
 
 ####################3. UTILITY FUNCTIONS AND CALCULATIONS ############################
@@ -3876,6 +3878,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.clearValues()
             self.frameCommentDlg.close()
         self.recordingOn=self.recordBtn.isChecked()
+        self.frameDataShown=None
         # whatever was half done does not carry over to the other mode (or to another frame): a pair of points, a fish being marked,
         # lines being drawn, a target link, the target that was selected
         self.pairPoints=[]
@@ -4428,8 +4431,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 if targetToDelete:
                     self.updateTimelineMarks()
                 self.refreshObservationLabels()
-                if annotationsOnly:
+                if annotationsOnly or self.frameDataShown==self.frameText():
+                    # the same frame drawn again (Esc, a deleted mark): keep the frame data being typed
                     return
+                self.frameDataShown=self.frameText()
                 # relod frame metadata
                 if self.settings['CollectMetadata'].lower()=='true' or self.settings['CollectMetadata'].lower()=='yes':
                     if 'ExclusiveRadioBox1' in self.metadataTypesDict:
