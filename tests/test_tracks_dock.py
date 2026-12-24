@@ -1,5 +1,9 @@
 """The Fish tracks panel: the list of the fish, the boxes on the left image and the Draw mode."""
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import test_annotation_undo as annotation_fixture
@@ -10,6 +14,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 import targetlinks
 import tracksdock
+import MainWindow as main
+from dbConnection import dbConnection
 
 
 class TracksFixture(unittest.TestCase):
@@ -154,6 +160,87 @@ class PanelTests(TracksFixture):
         self.assertTrue(dock.isHidden())
         self.assertEqual(self.rows(), ['Fish 1'])
         self.assertEqual(dock.toggleViewAction().text(), 'Fish Tracks')
+
+
+class MeasurementTests(TracksFixture):
+    def line(self, frame, target, x, name=''):
+        self.window.dataDB.dbExec('INSERT INTO lines (project,deployment_id,frame_number,target_number,line_label,name,'
+            "lx1,ly1,lx2,ly2) VALUES ('p','Diver''s deployment',"
+            f"{frame},{target},'length','{name}',{x - 10},40,{x + 10},40)")
+
+    def test_a_measurement_in_the_box_of_a_track_is_offered_its_name(self):
+        window = self.window
+        self.dock.close()
+        self.add(0, (20, 20, 80, 60))
+        self.line(0, 0, 50)
+        self.assertEqual(window.defaultMeasurementName(0, 'length'), 'Fish 1')
+        self.line(0, 1, 60, 'Fish 1')
+        self.assertNotEqual(window.defaultMeasurementName(0, 'length'), 'Fish 1')
+        self.line(1, 0, 200)
+        window.imageSlider.setValue(1)
+        self.assertNotEqual(window.defaultMeasurementName(0, 'length'), 'Fish 1')
+
+    def test_a_rename_in_the_measurements_panel_reaches_the_track(self):
+        window, dock = self.window, self.dock
+        self.add(0, (20, 20, 80, 60))
+        self.line(0, 0, 50, 'Fish 1')
+        window.measurementsDock.refresh()
+        window.measurementsDock.table.item(0, 0).setText('Old one')
+        self.assertEqual(self.stored('SELECT fish_name FROM tracks'), ['Old one'])
+        self.assertEqual(self.rows(), ['Old one'])
+
+
+class ClosingTests(TracksFixture):
+    def test_closing_writes_the_track_files_and_without_tracks_nothing_of_them(self):
+        window, dock = self.window, self.dock
+        window.frameCommentDlg.commentBox = SimpleNamespace(toPlainText=lambda: '')
+        window.dtString = ''
+        dock.close()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            data = Path(folder, window.deployment, 'data')
+            data.mkdir(parents=True)
+            window.sourcePath = SimpleNamespace(path=lambda: folder)
+            window.dataPath = str(data) + '/'
+            name = window.activeProject + '_' + window.deployment
+            schema = (annotation_fixture.setup.ROOT / 'application/schema/Project.db.sql').read_text()
+
+            def open_():
+                window.dataDB = dbConnection(str(data / (name + '.db')), '', '', label=name + str(id(self)) + str(len(opened)),
+                                             driver='QSQLITE')
+                opened.append(True)
+                window.dataDB.dbOpen()
+                for statement in schema.split(';'):
+                    if statement.strip() and len(opened) == 1:
+                        window.dataDB.dbExec(statement)
+                dock.setDeployment(window.dataDB.db, window.activeProject, window.deployment, (300, 200), 10.0)
+
+            def files():
+                return sorted(path.name[len(name) + 1:] for path in data.glob('*.csv'))
+
+            opened = []
+            window.dataDB.dbClose()
+            open_()
+            window.recordBtn.trigger()
+            window.changeFrame(1)
+            window.closeDeployment()
+            with sqlite3.connect(data / (name + '.db')) as connection:
+                self.assertFalse(connection.execute("SELECT 1 FROM sqlite_master WHERE name LIKE 'track%'").fetchall())
+                self.assertTrue(connection.execute('SELECT 1 FROM frames').fetchall())
+            connection.close()
+            before = files()
+            self.assertEqual(len(before), 6)
+
+            window.recordBtn.setChecked(False)
+            open_()
+            self.add(0, (20, 20, 80, 60))
+            window.closeDeployment()
+            self.assertEqual(files(), sorted(before + ['fish.csv', 'keyframes.csv']))
+            self.assertIn('Fish 1', (data / (name + '_fish.csv')).read_text())
+            self.assertEqual(len((data / (name + '_keyframes.csv')).read_text().splitlines()), 2)
+            self.assertEqual(self.errors, [])
+            #  for tearDown
+            window.dataDB = dbConnection(':memory:', '', '', label=name, driver='QSQLITE')
+            window.dataDB.dbOpen()
 
 
 class DrawTests(TracksFixture):
@@ -315,6 +402,22 @@ class DrawTests(TracksFixture):
         dock.select(1)
         self.assertTrue(other.isChecked())
         self.assertFalse(fish.isChecked())
+
+    def test_space_and_drag_pans_while_drawing_and_a_tap_still_plays(self):
+        window, view = self.window, self.view
+        view.zoomToPoint(QPointF(150, 100), 12)
+        center = QPointF(view.centerPoint)
+        with patch.object(window.playBtn, 'click') as play:
+            QTest.keyPress(view, Qt.Key_Space)
+            QTest.mousePress(view.viewport(), Qt.LeftButton, pos=self.pos(150, 100))
+            self.send(QEvent.MouseMove, 153, 102, Qt.NoButton)
+            QTest.mouseRelease(view.viewport(), Qt.LeftButton, pos=self.pos(153, 102))
+            QTest.keyRelease(view, Qt.Key_Space)
+            self.assertNotEqual(view.centerPoint, center)
+            self.assertEqual(play.call_count, 0)
+            self.assertFalse(targetlinks.has_tracks(window.dataDB.db))
+            QTest.keyClick(view, Qt.Key_Space)
+            self.assertEqual(play.call_count, 1)
 
     def test_draw_and_record_exclude_each_other(self):
         window, dock = self.window, self.dock
