@@ -21,7 +21,7 @@ def shortcutGroups(window):
     shortcutGroups returns the shortcuts as [(group, [(keys, what it does), ...]), ...]. keys is text; a '+'
     joins the keys that are pressed together (Shift+Click).
     '''
-    return [
+    groups = [
         ('Navigation', [
             ('Left / Right', 'Previous / next sampled frame (the step is the Every box)'),
             ('Ctrl+Left / Right', 'Previous / next frame'),
@@ -61,6 +61,22 @@ def shortcutGroups(window):
             ('Double-click / F2', 'Measurements panel: rename the measurement'),
         ]),
     ]
+    dock = window.tracksDock
+    if not dock.isHidden():
+        first = lambda action: action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+        both = lambda one, other: first(one) + ' / ' + first(other)
+        groups.append(('Fish tracks', [
+            (shortcutText(dock.drawAction), 'Draw mode on or off; what follows works in it'),
+            ('Drag / Shift+Drag', 'New fish; a plain drag on the selected box or its corner moves or resizes it'),
+            ('Click / Shift+Click', 'The selected fish is here; a plain click on another box selects that fish'),
+            (both(dock.leaveAction, dock.entryAction), 'The fish leaves here / go to where it enters'),
+            (shortcutText(dock.deleteKeyAction), 'Delete the keyframe of this frame'),
+            (both(dock.nextAction, dock.followAction), 'Next fish here / next step after a click on or off'),
+            (shortcutText(dock.escapeAction), 'Cancel a drag, else deselect'),
+            (both(dock.undoAction, dock.redoAction), 'Undo / redo'),
+            ('1 - 9', 'Species of the next fish, or of the selected one'),
+        ]))
+    return groups
 
 
 class ShortcutsDlg(QDialog):
@@ -79,7 +95,14 @@ class ShortcutsDlg(QDialog):
         columns = QHBoxLayout(content)
         columns.setContentsMargins(0, 0, 0, 0)
         columns.setSpacing(36)
-        for names in self.COLUMNS:
+        left, right = self.COLUMNS
+        if 'Fish tracks' in self.groups:
+            #  to the column with fewer rows
+            if sum(len(self.groups[name]) for name in left) <= sum(len(self.groups[name]) for name in right):
+                left = left + ['Fish tracks']
+            else:
+                right = right + ['Fish tracks']
+        for names in (left, right):
             column = QVBoxLayout()
             column.setSpacing(6)
             for name in names:
