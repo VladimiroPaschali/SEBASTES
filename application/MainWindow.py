@@ -193,6 +193,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.leftPB=None
         self.rightPB=None
         self.camtrawlMetadataFlag=False
+        self.recordingOn=False
         self.videoMode=False
         self.videoSources={}
         
@@ -1656,6 +1657,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.annotationFocus=None
         self.measurementsDock.setDeployment(None, None)
         self.recordBtn.setChecked(False)
+        self.recordingOn=False
         self.recordBtn.setEnabled(False)
         self.playBtn.setEnabled(False)
         self.copyBtn.setEnabled(False)
@@ -3867,6 +3869,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.recordBtn.setChecked(False)
             return
         self.stopPlay()
+        if self.recordingOn and not self.recordBtn.isChecked():
+            # leaving Record: save the frame on screen as when stepping to another one
+            if self.metadataCheckBox.isChecked() or self.frameCommentDlg.commentBox.toPlainText()!=self.frameCommentDlg.frameComment:
+                self.writeFrameData(leavingRecord=True)
+            self.clearValues()
+            self.frameCommentDlg.close()
+        self.recordingOn=self.recordBtn.isChecked()
         # whatever was half done does not carry over to the other mode (or to another frame): a pair of points, a fish being marked,
         # lines being drawn, a target link, the target that was selected
         self.pairPoints=[]
@@ -4113,9 +4122,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def writeCurrentFrame(self):
         pass
 
-    def writeFrameData(self):
+    def writeFrameData(self, leavingRecord=False):
         try:
-            if not self.recordBtn.isChecked():
+            if not self.recordBtn.isChecked() and not leavingRecord:
                 return
             # get the annotator business with commas
             current_tators=self.annotatorLabel.text()

@@ -35,6 +35,9 @@ class CommentDlg(QDialog, ui_commentDlg.Ui_commentDlg):
 #        # write to db
 #        self.dataDB.dbExec("UPDATE frames SET comment = '"+self.comment+"' WHERE frame_number = "+self.frame)
         
+    def reject(self):
+        self.close()
+
     def closeEvent(self, event):
         self.parentBtnWidget.setChecked(False)
         event.accept()
