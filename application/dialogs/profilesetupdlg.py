@@ -6,6 +6,7 @@ from PySide6 import QtSql
 from dialogs.ui import  ui_ProfileSetupDlg
 from dialogs import makeseldlg, frameextracthelpdlg,  timestampextracthelpdlg, subsamplemaskhelpdlg, insertspcdlg, insertmtddlg
 import sys, traceback
+from dbConnection import sqlQuote
 
 class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def __init__(self, parent=None):
@@ -89,8 +90,6 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
            
     def selectAction(self):
         if self.sender()==self.selectProfileBtn:
-            self.profileFrame.setEnabled(True)
-            self.profileNameEdit.setEnabled(False)# cant change the profile name
             dlg=makeseldlg.MakeSelDlg(self,  'profile')
             if dlg.exec_():
                 self.activeProfile=dlg.value
@@ -111,6 +110,7 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def newProfile(self):
         self.profileFrame.setEnabled(True)
         self.selectProfileBtn.setEnabled(False)
+        self.activeProfile=None
         self.clearProfilePage()
         self.profileNameEdit.setEnabled(True)
     
@@ -124,13 +124,15 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     
     def clearProfilePage(self):
         lineEdits=[self.leftCamPathEdit, self.rightCamPathEdit, self.calFilePathEdit, self.stFrameIndEdit,  self.endFrameIndEdit, \
-        self.timestampFormatEdit, self.timestampStartEdit, self.subsampleMaskEdit]
+        self.timestampFormatEdit, self.timestampStartEdit, self.subsampleMaskEdit, \
+        self.profileNameEdit, self.profileDescriptionEdit, self.imageTypeEdit]
         comboBoxes=[self.timestampTypeBox, self.rotateLeftBox, self.rotateRightBox]
         for lineEdit in lineEdits:
             lineEdit.clear()
         for box in comboBoxes:
             box.clear()
         self.loadProfileComboBoxes()
+        self.metadataNoBtn.setChecked(True)
         
     def frameIndexHelper(self):
         dlg=frameextracthelpdlg.FrameExtractHelpDlg()
@@ -328,14 +330,15 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         
         
     def loadProfile(self):
+        self.clearProfilePage()
         self.profileFrame.setEnabled(True)
         # put in the name and description
         self.profileNameEdit.setText(self.activeProfile)
         self.profileNameEdit.setEnabled(False)# can't change the name
-        query=self.appDB.dbQuery("SELECT description FROM PROFILES WHERE profile='"+self.activeProfile+"'")
+        query=self.appDB.dbQuery("SELECT description FROM PROFILES WHERE profile='"+sqlQuote(self.activeProfile)+"'")
         desc, =query.first()
         self.profileDescriptionEdit.setText(desc)
-        query=self.appDB.dbQuery("SELECT setting,  value FROM PROFILE_SETTINGS WHERE profile='"+self.activeProfile+"'")
+        query=self.appDB.dbQuery("SELECT setting,  value FROM PROFILE_SETTINGS WHERE profile='"+sqlQuote(self.activeProfile)+"'")
         for setting, value in query:
             
             if setting=='LeftCameraImagePath':
@@ -345,7 +348,7 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
             elif setting=='CalibrationFileName':
                 self.calFilePathEdit.setText(value)
             elif setting=='FrameNumberIndices':
-                values=value.split('-')
+                values=(value or '').split('-', 1)+['']
                 self.stFrameIndEdit.setText(values[0])
                 self.endFrameIndEdit.setText(values[1])
             elif setting=='ImageTimestampType':
@@ -377,13 +380,13 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
             if self.profileNameEdit.text()=='':
                 return
             self.activeProfile=self.profileNameEdit.text()
-            desc=self.profileDescriptionEdit.text()
-            if "'" in desc:
-                desc = desc.replace("'", "''")
-            self.appDB.dbExec("INSERT INTO PROFILES (profile, active, description)  VALUES('"+self.activeProfile+
+            desc=sqlQuote(self.profileDescriptionEdit.text())
+            self.appDB.dbExec("INSERT INTO PROFILES (profile, active, description)  VALUES('"+sqlQuote(self.activeProfile)+
             "','Yes','"+desc+"')")
+        else:
+            self.appDB.dbExec("UPDATE PROFILES SET description='"+sqlQuote(self.profileDescriptionEdit.text())+"' WHERE profile='"+sqlQuote(self.activeProfile)+"'")
 
-        self.appDB.dbExec("DELETE FROM PROFILE_SETTINGS WHERE PROFILE='"+self.activeProfile+"'")
+        self.appDB.dbExec("DELETE FROM PROFILE_SETTINGS WHERE PROFILE='"+sqlQuote(self.activeProfile)+"'")
         query=self.appDB.dbQuery("SELECT setting FROM SETTING_DESCRIPTIONS")
         for setting,  in query:
             if setting=='LeftCameraImagePath':
@@ -419,8 +422,8 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                 print((setting, value))
                 QMessageBox.warning(self, "ERROR", "Unknown setting!")
 
-            self.appDB.dbExec("INSERT INTO PROFILE_SETTINGS (profile, setting, value)  VALUES('"+self.activeProfile+
-            "','"+setting+"','"+value+"')")
+            self.appDB.dbExec("INSERT INTO PROFILE_SETTINGS (profile, setting, value)  VALUES('"+sqlQuote(self.activeProfile)+
+            "','"+setting+"','"+sqlQuote(value)+"')")
             
     def loadSpecies(self):
         self.speciesFrame.setEnabled(True)
@@ -488,12 +491,29 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         self.appDB.commit()
         self.commited=True
         
+    def profileNameOk(self):
+        if self.activeProfile!=None or not self.profileFrame.isEnabled():# an existing profile, or none at all
+            return True
+        name=self.profileNameEdit.text().strip()
+        if name=='':
+            QMessageBox.warning(self, "ERROR", 'Select a profile, or give the new one a name!')
+            return False
+        if self.appDB.dbQuery("SELECT profile FROM PROFILES WHERE profile='"+sqlQuote(name)+"'").first()[0]!=None:
+            QMessageBox.warning(self, "ERROR", 'There is a profile called '+name+' already!')
+            return False
+        self.profileNameEdit.setText(name)
+        return True
+
     def saveBtnAction(self):
+        if not self.profileNameOk():
+            return
         self.saveData()
         self.reloadFlag=False
         self.close()
         
     def reloadAction(self):
+        if not self.profileNameOk():
+            return
         self.saveData()
         self.reloadFlag=True
         self.close()
