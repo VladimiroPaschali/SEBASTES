@@ -1,4 +1,5 @@
 """Exercise legacy links, cross-frame identity, and linking through Measurements."""
+import random
 import sqlite3
 import tempfile
 import unittest
@@ -85,6 +86,21 @@ class TargetLinkTests(unittest.TestCase):
         self.add_fish(2, 1, 'd', 2)
         targetlinks.migrate(self.db, self.dep, [0, 1, 2])
         self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame IS NOT NULL'), [(0,)])
+
+    def test_members_are_the_whole_chain_and_names_ignore_case(self):
+        chance = random.Random(1)
+        chains = [[] for _ in range(6)]
+        for frame in range(30):
+            for target, chain in enumerate(chance.sample(chains, chance.randint(0, 4)), 1):
+                parent = chain[-1] if chain else (None, None)
+                execute(self.db, 'INSERT INTO targets(deployment_id,frame_number,target_number,target_link_frame,target_link) '
+                        'VALUES(?,?,?,?,?)', (self.dep, frame, target, *parent))
+                chain.append((frame, target))
+        for chain in chains:
+            for observation in chain:
+                self.assertEqual(targetlinks.members(self.db, self.dep, observation), chain)
+        self.add_fish(40, 1, 'fish 1')
+        self.assertEqual(targetlinks.next_name(self.db, self.dep, (40, 1)), 'Fish 2')
 
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:

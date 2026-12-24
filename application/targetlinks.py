@@ -11,12 +11,12 @@ WITH RECURSIVE fish(frame, target) AS (
     SELECT frame_number, target_number FROM targets
     WHERE deployment_id=? AND frame_number=? AND target_number=?
     UNION
-    SELECT t.target_link_frame, t.target_link FROM targets t JOIN fish
-      ON (t.frame_number, t.target_number)=(fish.frame, fish.target)
+    SELECT t.target_link_frame, t.target_link FROM fish CROSS JOIN targets t
+      ON t.frame_number=fish.frame AND t.target_number=fish.target
     WHERE t.deployment_id=? AND t.target_link_frame IS NOT NULL
     UNION
-    SELECT t.frame_number, t.target_number FROM targets t JOIN fish
-      ON (t.target_link_frame, t.target_link)=(fish.frame, fish.target)
+    SELECT t.frame_number, t.target_number FROM fish CROSS JOIN targets t
+      ON t.target_link_frame=fish.frame AND t.target_link=fish.target
     WHERE t.deployment_id=?
 ) """
 
@@ -59,9 +59,10 @@ def next_name(db, deployment, observation):
         UNION SELECT fish_name FROM targets WHERE deployment_id=? AND fish_name IS NOT NULL""", (deployment, deployment))
     used_numbers = set()
     while names.next():
-        name = names.value(0)
-        suffix = name[len(prefix):]
-        if name.startswith(prefix) and suffix.isdecimal():
+        name = names.value(0).casefold()
+        start = prefix.casefold()
+        suffix = name[len(start):]
+        if name.startswith(start) and suffix.isdecimal():
             used_numbers.add(int(suffix))
     number = 1
     while number in used_numbers:
