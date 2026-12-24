@@ -1871,19 +1871,21 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # now load the profile
         self.activeProfile=profile
         if not self.loadProfile():
-            QMessageBox.warning(self, "ERROR", "There's something amiss with the profile settings.  Have a peek!")
+            QMessageBox.warning(self, "ERROR", "There's something amiss with the settings of the profile '"+self.activeProfile+
+                "'.  Have a peek! Open the deployment again to choose another profile.")
             self.dataDB.dbExec("DELETE FROM deployment WHERE project='"+sqlQuote(self.activeProject)+"' and deployment_id='"+sqlQuote(self.deployment)+"'")
             return False
-        if newProfile:
-            #were good to go,  put it into the db
-            time_now=QDateTime().currentDateTime()
-            self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID,last_opened,profile)"+
-            " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(self.deployment)+"','"+time_now.toString()+"','"+sqlQuote(self.activeProfile)+"')")
-
         self.loadEnhancements()
 
         self.appSettings.setValue('self.dataPath', self.deploymentPath)
-        return bool(self.setupDeployment())
+        if not self.setupDeployment():
+            return False
+        #  only a profile that works is remembered: a wrong first choice is asked again
+        if newProfile:
+            time_now=QDateTime().currentDateTime()
+            self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID,last_opened,profile)"+
+            " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(self.deployment)+"','"+time_now.toString()+"','"+sqlQuote(self.activeProfile)+"')")
+        return True
 
     def loadEnhancements(self):
         try:

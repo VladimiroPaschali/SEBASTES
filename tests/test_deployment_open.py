@@ -1,0 +1,70 @@
+"""Open a deployment folder: legacy database file, first choice of profile, leftovers of the previous deployment."""
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from unittest.mock import patch
+
+import test_annotation_undo as annotation_fixture
+import test_project_setup as setup
+
+
+class DeploymentOpenTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        annotation_fixture.AnnotationUndoTests.setUpClass()
+
+    def setUp(self):
+        annotation_fixture.AnnotationUndoTests.setUp(self)
+        self.folder = tempfile.mkdtemp().replace(os.sep, '/')
+        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        window = self.window
+        window.dataDB.dbClose()
+        window.dataDB = None
+        window.dataPath = self.folder + '/data/'
+        window.deploymentPath = self.folder
+        window.baseDir = str(setup.ROOT / 'application')
+        window.projectDict = {'species_collection': 'Fish', 'metadata_group': 'Fish'}
+        self.file = window.dataPath + window.activeProject + '_' + window.deployment + '.db'
+
+    def tearDown(self):
+        self.window.releaseLock()
+        if self.window.dataDB is None:
+            self.window.dataDB = annotation_fixture.dbConnection(':memory:', '', '', label='teardown', driver='QSQLITE')
+        annotation_fixture.AnnotationUndoTests.tearDown(self)
+
+    def open(self, loadProfile=True, setupDeployment=True):
+        with patch.object(self.window, 'loadProfile', return_value=loadProfile), \
+                patch.object(self.window, 'setupDeployment', return_value=setupDeployment):
+            opened = self.window.openDeployment('Stereo', True)
+        return opened
+
+    def rows(self, sql):
+        with closing(sqlite3.connect(self.file)) as conn:
+            return conn.execute(sql).fetchall()
+
+    def test_legacy_database_in_use_is_neither_renamed_nor_replaced(self):
+        os.mkdir(self.window.dataPath)
+        legacy = self.window.dataPath + self.window.deployment + '.db'
+        with open(legacy, 'wb') as f:
+            f.write(b'measurements')
+        with open(legacy, 'rb'):
+            self.assertFalse(self.open())
+        self.assertEqual(os.listdir(self.window.dataPath), [os.path.basename(legacy)])
+        self.assertIn(legacy, self.fixture.warning.call_args.args[2])
+
+    def test_profile_is_remembered_only_when_the_deployment_could_be_set_up(self):
+        os.mkdir(self.window.dataPath)
+        with closing(sqlite3.connect(self.file)) as conn, conn:
+            conn.executescript((setup.ROOT / 'application/schema/Project.db.sql').read_text())
+        self.assertFalse(self.open(setupDeployment=False))
+        self.assertEqual(self.rows('SELECT profile FROM deployment'), [])
+        self.window.dataDB.dbClose()
+        self.assertTrue(self.open())
+        self.assertEqual(self.rows('SELECT profile FROM deployment'), [('Stereo',)])
+
+
+if __name__ == '__main__':
+    unittest.main()
