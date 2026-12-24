@@ -69,7 +69,7 @@ class SelExportCompDlg(QDialog, ui_ExportProfileDlg.Ui_exportProfileDlg):
             return
         self.__exportDir=dir_path
         filename=mode+"_"+re.sub(r'[<>:"/\\|?*]', '_', name)+"_"+start_time_string+".csv"
-        File=open(dir_path+os.sep+filename, mode='w', newline='', encoding='utf-8-sig')
+        File=open(dir_path+os.sep+filename, mode='w', newline='', encoding='utf-8')
         stream = csv.writer(File, dialect='excel',delimiter=',',lineterminator='\r\n')
         db=self.appDB.db
         if mode=='profile':
