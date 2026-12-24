@@ -5,5 +5,4 @@ scipy
 opencv-python-headless
 qimage2ndarray
 exif
-pandas
 PyYAML

@@ -22,6 +22,7 @@ import bisect
 import random
 import sqlite3
 import annotationundo
+import csvexport
 import dbupgrade
 import targetlinks
 from datetime import datetime,  timezone
@@ -4926,37 +4927,32 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.gridBoxAction()
 
     def writeDatatoCSV(self):
+        '''
+        writeDatatoCSV writes a CSV copy of the tables of the deployment next to its database.
+        '''
         if not self.dataDB:
             return
-        import pandas as pd
-        import sqlite3
+        dataFolder=self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/'
+        inUse=[]
         try:
-            conn = sqlite3.connect(self.dataPath + self.activeProject+'_' + self.deployment+'.db', isolation_level=None,detect_types=sqlite3.PARSE_COLNAMES)
-            db_df = pd.read_sql_query("SELECT * FROM frames WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_' + self.deployment+'_frames.csv')
-            db_df.to_csv(filename, index=False)
-            db_df = pd.read_sql_query("SELECT * FROM targets WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_' + self.deployment+'_targets.csv')
-            db_df.to_csv(filename, index=False)
-            db_df = pd.read_sql_query("SELECT * FROM points WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_' + self.deployment+'_points.csv')
-            db_df.to_csv(filename, index=False)
-            db_df = pd.read_sql_query("SELECT * FROM lines WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            db_df.rename(columns={'NAME': 'obs_id', 'name': 'obs_id'}, inplace=True)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_' + self.deployment+'_lines.csv')
-            db_df.to_csv(filename, index=False)
-            db_df = pd.read_sql_query("SELECT * FROM bounding_boxes WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_' + self.deployment+'_bounding_boxes.csv')
-            db_df.to_csv(filename, index=False)
-            db_df = pd.read_sql_query("SELECT * FROM frame_metadata WHERE  deployment_id='"+sqlQuote(self.deployment)+"'", conn)
-            filename=str(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.activeProject+'_'+ self.deployment+'_frame_metadata.csv')
-            db_df.to_csv(filename, index=False)
+            conn = sqlite3.connect(self.dataPath + self.activeProject+'_' + self.deployment+'.db')
+            for table in ['frames', 'targets', 'points', 'lines', 'bounding_boxes', 'frame_metadata']:
+                filename=self.activeProject+'_' + self.deployment+'_'+table+'.csv'
+                try:
+                    csvexport.writeQuery(conn, "SELECT * FROM "+table+" WHERE  deployment_id='"+sqlQuote(self.deployment)+"'",
+                            dataFolder+filename, {'NAME': 'obs_id', 'name': 'obs_id'} if table=='lines' else {})
+                except PermissionError:
+                    inUse.append(filename)
+            conn.close()
             # write out image adjustments as well
             imageadjustments={'left':self.gvLeft.image.getParameters(), 'right':self.gvRight.image.getParameters()}
-            ny.save(self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/' + self.deployment+'_image_adjustments', imageadjustments)
+            ny.save(dataFolder + self.deployment+'_image_adjustments', imageadjustments)
         except:
             self.showError()
-           
+        if inUse:
+            QMessageBox.warning(self, "CSV files not updated", "These files are open in another program, such as Excel, and were not updated:\n\n"+
+                    "\n".join(inUse)+"\n\nYour measurements are safe in the database. To update the files, close the other program, then open and close this deployment again.")
+
 
     def rgbStr2Lists(self,  rgbstr):
         try:
