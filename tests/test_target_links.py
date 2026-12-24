@@ -123,6 +123,28 @@ class TargetLinkTests(unittest.TestCase):
             window.imageUnClick(view, QPointF(60, 60), Qt.LeftButton, Qt.NoModifier)
         self.assertEqual(self.rows('SELECT COUNT(*) FROM lines'), [(0,)])
 
+    def test_undo_takes_back_a_linked_mark_and_joins_its_neighbours(self):
+        window = self.window
+        self.click()
+        self.add_fish(2, 1, 'Fish 1')
+        targetlinks.link(self.db, self.dep, (0, 1), (2, 1))
+        links = 'SELECT frame_number,target_link_frame,target_link FROM targets ORDER BY frame_number'
+        before = self.rows(links)
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.leftImageFrames = [0, 1, 2]
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(1)
+        targetlinks.set_parent(self.db, self.dep, (2, 1), (None, None))
+        self.click()
+        self.assertEqual(self.rows(links)[1], (1, 0, 1))
+        targetlinks.set_parent(self.db, self.dep, (2, 1), (1, 1))
+        self.undoKey()
+        self.assertEqual(self.rows(links), before)
+        self.assertEqual(window.linkData, [0, 1])
+
+    undoKey = fixture.AnnotationUndoTests.undoKey
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')

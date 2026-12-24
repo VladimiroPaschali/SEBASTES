@@ -2654,7 +2654,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.stopPlay()
         # whatever the click did (the handler has many ways out), the epipolar hints show the pair it left half done
         before=None
-        if (button == Qt.MouseButton.LeftButton and not self.linkBtn.isChecked() and not self.noLoad and self.recordBtn.isChecked()
+        if (button == Qt.MouseButton.LeftButton and not self.noLoad and self.recordBtn.isChecked()
                 and not self.measureBtn.isChecked() and not self.makeBoxes):
             before=self.captureMarkUndo()
         try:
@@ -2663,7 +2663,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.updateEpipolar()
             if before is not None:
                 after=self.captureMarkUndo()
-                if (before['rows'], before['state']['pair'], before['state']['step'], before['state']['lines']) != (
+                # linking an existing target is not a mark: there is nothing to undo
+                relinked=before['rows']['targets']!=after['rows']['targets'] and before['targets']==after['targets']
+                if not relinked and (before['rows'], before['state']['pair'], before['state']['step'], before['state']['lines']) != (
                         after['rows'], after['state']['pair'], after['state']['step'], after['state']['lines']):
                     self.markUndoHistory.append((before, after))
                     self.markUndoHistory=self.markUndoHistory[-100:]
@@ -2675,13 +2677,21 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             line=item.getLine()
             lines.append((views.index(view), line.x1(), line.y1(), line.x2(), line.y2()))
         scope=(self.activeProject, self.deployment, int(self.frameText()))
-        return dict(scope=scope, rows=annotationundo.capture(self.dataDB.db, scope), state=dict(
+        return dict(scope=scope, rows=annotationundo.capture(self.dataDB.db, scope), targets=self.frameTargets(), state=dict(
             pair=[(views.index(view), x, y) for view, x, y in self.pairPoints],
             step=self.fishStep, target=self.currentTarget, fishTarget=self.fishTarget,
             head=[(point.x(), point.y()) for point in self.fishHead] if self.fishHead else None,
             lines=lines, measurement=self.measurementBox.currentText(),
             species=next((i for i, button in enumerate(self.spcButtons) if button.isChecked()), None),
             gridSpecies=set(self.speciesInGrid), links=list(self.linkData)))
+
+    def frameTargets(self):
+        query=dbConnection.execute(self.dataDB.db, 'SELECT target_number FROM targets WHERE deployment_id=? AND frame_number=?',
+                                   (self.deployment, int(self.frameText())))
+        targets=set()
+        while query.next():
+            targets.add(query.value(0))
+        return targets
 
     def undoLastMark(self):
         """Undo one marking click, including a pending head or tail of a stereo fish."""
@@ -2695,7 +2705,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 # A separate edit must never be overwritten by an older click snapshot.
                 self.markUndoHistory.clear()
                 return
-            annotationundo.restore(self.dataDB.db, scope, before['rows'])
+            with targetlinks.transaction(self.dataDB.db):
+                # a mark linked between two others: join its neighbours again before its row goes
+                for target in after['targets']-before['targets']:
+                    targetlinks.delete_target(self.dataDB, self.deployment, (scope[2], target))
+                annotationundo.restore(self.dataDB.db, scope, before['rows'])
             self.markUndoHistory.pop()
             self.restoreMarkUndo(before['state'])
         except Exception:
