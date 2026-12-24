@@ -76,6 +76,16 @@ class TargetLinkTests(unittest.TestCase):
                          [(63, None, 'sargus 1'), (64, 63, 'sargus 1'), (64, None, None), (65, 64, 'sargus 1')])
         self.assertEqual(self.rows('SELECT name FROM lines ORDER BY rowid'), [('sargus 1',)]*3 + [('another fish',)])
 
+    def test_old_links_are_converted_once_and_never_two_of_a_frame(self):
+        execute(self.db, 'ALTER TABLE targets DROP COLUMN target_link_frame')
+        self.add_fish(0, 1, 'a')
+        self.add_fish(1, 1, 'b', 1)
+        self.add_fish(1, 2, 'c', 1)
+        targetlinks.migrate(self.db, self.dep, [0, 1, 2])
+        self.add_fish(2, 1, 'd', 2)
+        targetlinks.migrate(self.db, self.dep, [0, 1, 2])
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame IS NOT NULL'), [(0,)])
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')

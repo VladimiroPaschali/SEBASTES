@@ -1,5 +1,6 @@
 """Fish identities are chains of (frame number, target number) in one deployment."""
 from bisect import bisect_left
+from collections import Counter
 from contextlib import contextmanager
 
 from dbConnection import execute
@@ -145,17 +146,22 @@ def migrate(db, deployment, frames):
         columns = set()
         while fields.next():
             columns.add(fields.value(1).lower())
-        if 'target_link_frame' not in columns:
+        legacyLinks = 'target_link_frame' not in columns
+        if legacyLinks:
             execute(db, 'ALTER TABLE targets ADD COLUMN target_link_frame INTEGER')
         if 'fish_name' not in columns:
             execute(db, 'ALTER TABLE targets ADD COLUMN fish_name TEXT')
         execute(db, 'CREATE INDEX IF NOT EXISTS target_observation ON targets(deployment_id,frame_number,target_number)')
         execute(db, 'CREATE INDEX IF NOT EXISTS target_predecessor ON targets(deployment_id,target_link_frame,target_link)')
+        if not legacyLinks:
+            # converted when the column was added: a link without a frame is not an old one any more
+            return
         pending = execute(db, """SELECT frame_number,target_number,target_link FROM targets
             WHERE deployment_id=? AND target_link IS NOT NULL AND target_link_frame IS NULL""", (deployment,))
         legacy = []
         while pending.next():
             legacy.append(tuple(pending.value(i) for i in range(3)))
+        claims = Counter((frame, parent) for frame, target, parent in legacy)
         resolved = set()
         for frame, target, parent in legacy:
             index = bisect_left(frames, frame)
@@ -163,7 +169,8 @@ def migrate(db, deployment, frames):
                 previous = (frames[index - 1], parent)
                 exists = execute(db, 'SELECT 1 FROM targets WHERE deployment_id=? AND frame_number=? AND target_number=?',
                                  (deployment, *previous)).next()
-                if exists:
+                # two fish of one frame cannot both be that earlier fish
+                if exists and claims[frame, parent] == 1:
                     set_parent(db, deployment, (frame, target), previous)
                     resolved.add((frame, target))
         while resolved:
