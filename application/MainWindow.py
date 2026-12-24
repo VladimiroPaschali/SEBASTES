@@ -4227,6 +4227,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.datadlg.refreshView()
             if self.gridCheck.isChecked():
                 self.writeGridDetailsToMetadata()
+                self.speciesInGrid=set()
         except:
             self.showError()
 
@@ -4840,7 +4841,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.randomCellBounds=[0, x, 0, y]
         if gridsize=='1x2':# vertical slip in two
             # get a random box
-            if not self.randomCell:
+            if self.randomCell is None:
                 self.randomCell=random.randrange(2)
             if self.randomCell==0:#clockwise from top left
                 verts=[QPointF(0, y), QPointF(0, 0), QPointF(x/2, 0), QPointF(x/2, y)]
@@ -4851,7 +4852,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 
         elif gridsize=='2x2':# vertical & horizontal slip in two\
             # get a random self.randomCell
-            if not self.randomCell:
+            if self.randomCell is None:
                 self.randomCell=random.randrange(4)
             if self.randomCell==0:#row order from top left
                 verts=[QPointF(0, y/2), QPointF(0, 0), QPointF(x/2, 0), QPointF(x/2, y/2)]
@@ -4868,7 +4869,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 
         elif gridsize=='2x3':# same as previous vertical slip in three
             # get a random self.randomCell
-            if not self.randomCell:
+            if self.randomCell is None:
                 self.randomCell=random.randrange(6)
             if self.randomCell==0:#row order from top left
                 verts=[QPointF(0, y/2), QPointF(0, 0), QPointF(x/3, 0), QPointF(x/3, y/2)]
@@ -4891,7 +4892,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 
         elif gridsize=='3x3':# same as previous vertical slip in three
             # get a random self.randomCell
-            if not self.randomCell:
+            if self.randomCell is None:
                 self.randomCell=random.randrange(9)
             if self.randomCell==0:#clockwise from top left
                 verts=[QPointF(0, y/3), QPointF(0, 0), QPointF(x/3, 0), QPointF(x/3, y/3)]

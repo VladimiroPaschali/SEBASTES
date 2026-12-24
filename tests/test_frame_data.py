@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 
@@ -137,6 +138,25 @@ class FrameDataTests(unittest.TestCase):
         self.assertEqual(window.metadataTypesDict, {'ExclusiveRadioBox1': 'Bottom'})
         window.dataDB = first
         first.dbOpen()
+
+    def test_each_frame_keeps_its_own_grid_cell_and_species(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=True, PersistentGrid=True, CellBoundary=True)
+        self.record()
+        with patch('random.randrange', return_value=0):
+            window.gridCheck.setChecked(True)
+            self.click()
+            window.changeFrame(1)
+        with patch('random.randrange', return_value=3):
+            window.changeFrame(0)
+            # the cell of frame 0 is still the top left one
+            self.click(x=90)
+        self.assertEqual(self.count('targets'), 2)
+        species = "SELECT metadata_value FROM FRAME_METADATA WHERE metadata_type='SpeciesInGrid' AND frame_number=%d"
+        self.assertEqual(self.rows(species % 0), [['Fish']])
+        self.assertEqual(self.rows(species % 1), [['']])
 
 
 if __name__ == '__main__':
