@@ -197,6 +197,7 @@ class QViewerBase(QGraphicsView):
         self.sceneItems = []
         self.stickyScale = (1.0,1.0)
         self.dimmed = False
+        self.overlayPainter = None
 
         #  enable mouse tracking
         self.setMouseTracking(True)
@@ -1649,6 +1650,8 @@ class QViewerBase(QGraphicsView):
         """
         if self.dimmed:
             painter.fillRect(rect, QColor(0, 0, 0, 160))
+        if self.overlayPainter:
+            self.overlayPainter(painter)
         if self.hudItems:
             hudPainter = QPainter(self.viewport())
             for item in self.hudItems:
