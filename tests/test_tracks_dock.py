@@ -5,7 +5,7 @@ from unittest.mock import patch
 import test_annotation_undo as annotation_fixture
 import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QHideEvent, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 import targetlinks
@@ -154,6 +154,209 @@ class PanelTests(TracksFixture):
         self.assertTrue(dock.isHidden())
         self.assertEqual(self.rows(), ['Fish 1'])
         self.assertEqual(dock.toggleViewAction().text(), 'Fish Tracks')
+
+
+class DrawTests(TracksFixture):
+    def setUp(self):
+        super().setUp()
+        QTest.keyClick(self.window, Qt.Key_T)
+        self.view = self.window.gvLeft
+        self.assertTrue(self.dock.drawing)
+        self.view.setFocus()
+        QApplication.processEvents()
+
+    def pos(self, x, y):
+        return self.view.mapFromScene(QPointF(x, y))
+
+    def click(self, x, y, modifier=Qt.NoModifier):
+        QTest.mouseClick(self.view.viewport(), Qt.LeftButton, modifier, self.pos(x, y))
+
+    def send(self, kind, x, y, button):
+        viewport, pos = self.view.viewport(), QPointF(self.pos(x, y))
+        QApplication.sendEvent(viewport, QMouseEvent(kind, pos, viewport.mapToGlobal(pos), button, Qt.LeftButton,
+                                                     Qt.NoModifier))
+
+    def move(self, x, y):
+        #  QTest.mouseMove would move the real pointer
+        self.send(QEvent.MouseMove, x, y, Qt.NoButton)
+
+    def drag(self, start, end, modifier=Qt.NoModifier):
+        QTest.mousePress(self.view.viewport(), Qt.LeftButton, modifier, self.pos(*start))
+        self.move(*end)
+        QTest.mouseRelease(self.view.viewport(), Qt.LeftButton, modifier, self.pos(*end))
+
+    def key(self, key, modifier=Qt.NoModifier):
+        QTest.keyClick(self.view, key, modifier)
+
+    def assertBox(self, frame, box, number=1):
+        for value, expected in zip(self.boxes(number)[frame], box):
+            self.assertAlmostEqual(value, expected, delta=2)
+
+    def test_draw_move_resize_click_and_undo(self):
+        window, dock = self.window, self.dock
+        self.drag((40, 40), (100, 80))
+        self.assertBox(0, (40, 40, 100, 80))
+        self.assertEqual(self.stored('SELECT fish_name,species_group,annotator FROM tracks'),
+                         [('Fish 1', '', 'Test annotator')])
+        self.assertEqual(dock.selected, 1)
+        self.drag((70, 60), (90, 70))
+        self.assertBox(0, (60, 50, 120, 90))
+        self.drag((120, 90), (150, 110))
+        self.assertBox(0, (60, 50, 150, 110))
+        window.imageSlider.setValue(3)
+        self.click(200, 100)
+        self.assertBox(3, (155, 70, 245, 130))
+        #  a move that runs into the edge keeps the size of the box
+        self.drag((200, 100), (299, 100))
+        self.assertBox(3, (210, 70, 300, 130))
+        self.key(Qt.Key_Z, Qt.ControlModifier)
+        self.assertBox(3, (155, 70, 245, 130))
+        self.assertIn('Undone', window.statusBar.currentMessage())
+        self.key(Qt.Key_Y, Qt.ControlModifier)
+        self.assertBox(3, (210, 70, 300, 130))
+        self.key(Qt.Key_X)
+        self.assertEqual(list(self.boxes()), [0])
+        #  too small for a fish
+        self.drag((10, 150), (13, 190), Qt.ShiftModifier)
+        self.assertEqual(self.stored('SELECT track_id FROM tracks'), ['1'])
+        window.imageSlider.setValue(0)
+        self.key(Qt.Key_Delete)
+        self.assertEqual(self.stored('SELECT track_id FROM tracks'), [])
+
+    def test_a_drag_is_dropped_by_escape_and_by_a_change_of_frame(self):
+        window = self.window
+        for drop in (lambda: self.key(Qt.Key_Escape), lambda: window.changeFrame(1)):
+            QTest.mousePress(self.view.viewport(), Qt.LeftButton, pos=self.pos(40, 40))
+            self.move(100, 80)
+            drop()
+            QTest.mouseRelease(self.view.viewport(), Qt.LeftButton, pos=self.pos(100, 80))
+        self.assertFalse(targetlinks.has_tracks(window.dataDB.db))
+
+    def test_selecting_following_and_two_quick_clicks(self):
+        window, dock = self.window, self.dock
+        self.drag((40, 40), (100, 80))
+        self.drag((150, 100), (250, 160))
+        self.assertEqual(dock.selected, 2)
+        self.click(70, 60)
+        self.assertEqual(dock.selected, 1)
+        self.assertEqual(list(self.boxes()), [0])
+        #  Shift: the selected fish is here, also over another box; Shift+drag is always a new fish
+        self.click(200, 130, Qt.ShiftModifier)
+        self.assertBox(0, (170, 110, 230, 150))
+        self.drag((200, 130), (290, 190), Qt.ShiftModifier)
+        self.assertEqual(dock.selected, 3)
+        self.key(Qt.Key_N)
+        self.assertEqual(dock.selected, 1)
+        self.key(Qt.Key_Escape)
+        self.assertIsNone(dock.selected)
+        self.click(20, 180)
+        self.assertEqual(len(self.stored('SELECT * FROM track_keyframes')), 3)
+        self.assertIn('drag a box', window.statusBar.currentMessage())
+        self.click(160, 110)
+        self.assertEqual(dock.selected, 2)
+        #  next step after a click; the second quick click arrives as a double click
+        self.key(Qt.Key_F)
+        self.click(100, 150)
+        self.assertEqual(window.frameText(), '3')
+        self.send(QEvent.MouseButtonDblClick, 120, 150, Qt.LeftButton)
+        QTest.mouseRelease(self.view.viewport(), Qt.LeftButton, pos=self.pos(120, 150))
+        self.assertEqual(sorted(self.boxes(2)), [0, 3])
+        self.assertBox(3, (70, 120, 170, 180), 2)
+        self.assertEqual(window.frameText(), '6')
+
+    def test_a_small_fish_at_a_small_zoom_can_be_moved(self):
+        self.drag((100, 100), (130, 120))
+        self.view.scale(0.4, 0.4)
+        QApplication.processEvents()
+        self.drag((115, 110), (165, 110))
+        self.assertEqual(self.stored('SELECT track_id FROM tracks'), ['1'])
+        box = self.boxes()[0]
+        self.assertAlmostEqual(box[0], 150, delta=6)
+        self.assertAlmostEqual(box[2] - box[0], 30, delta=6)
+
+    def test_leaving_coming_back_and_the_hints(self):
+        window, dock = self.window, self.dock
+        window.imageSlider.setValue(2)
+        self.drag((40, 40), (100, 80))
+        window.changeFrame(5)
+        self.key(Qt.Key_E)
+        self.assertEqual(self.stored('SELECT closed FROM tracks'), ['1'])
+        self.assertIsNone(dock.selected)
+        self.assertIn('Fish 1 leaves at frame 5', window.statusBar.currentMessage())
+        window.changeFrame(0)
+        self.key(Qt.Key_B)
+        self.assertEqual((dock.selected, window.frameText()), (1, '2'))
+        window.changeFrame(0)
+        self.assertIn('enters at frame 2', window.statusBar.currentMessage())
+        window.changeFrame(9)
+        self.assertIn('left at frame 5', window.statusBar.currentMessage())
+        self.click(200, 100)
+        #  the refusal is not overwritten by the hint at once
+        self.assertIn('left at frame 5', window.statusBar.currentMessage())
+        self.assertEqual(sorted(self.boxes()), [2, 5])
+        window.changeFrame(5)
+        self.key(Qt.Key_E)
+        self.assertEqual(self.stored('SELECT closed FROM tracks'), ['0'])
+
+    def test_species_buttons_and_number_keys(self):
+        window, dock = self.window, self.dock
+        fish, other = window.spcButtons[:2]
+        self.key(Qt.Key_2)
+        self.drag((40, 40), (100, 80))
+        self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks'), [('Other fish 1', 'Other fish')])
+        self.key(Qt.Key_1)
+        self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks'), [('Fish 1', 'Fish')])
+        QTest.qWait(300)  # a quicker click opens the species list
+        QTest.mouseClick(other, Qt.LeftButton)
+        self.assertEqual(self.stored('SELECT species_group FROM tracks'), ['Other fish'])
+        self.view.setFocus()  # as moving the pointer back over the image does
+        self.key(Qt.Key_Escape)
+        self.key(Qt.Key_1)
+        dock.select(1)
+        self.assertTrue(other.isChecked())
+        self.assertFalse(fish.isChecked())
+
+    def test_draw_and_record_exclude_each_other(self):
+        window, dock = self.window, self.dock
+        self.assertEqual(window.modeLabel.text(), 'Drawing tracks')
+        self.assertTrue(window.speciesDockWidget.isVisible())
+        self.key(Qt.Key_1)
+        window.recordBtn.trigger()
+        window.dtString = ''
+        self.assertFalse(dock.drawing)
+        self.assertTrue(window.speciesDockWidget.isVisible())
+        self.assertFalse(window.spcButtons[0].isChecked())
+        self.assertIn('Recording', window.modeLabel.text())
+        QTest.keyClick(window, Qt.Key_T)
+        self.assertTrue(dock.drawing)
+        self.assertFalse(window.recordBtn.isChecked())
+        self.assertTrue(window.speciesDockWidget.isVisible())
+        self.assertEqual(window.modeLabel.text(), 'Drawing tracks')
+
+    def test_closing_the_panel_ends_draw_but_minimizing_does_not(self):
+        window, dock = self.window, self.dock
+        #  what minimizing sends: a hide event that comes from the system
+        event = QHideEvent()
+        with patch.object(QHideEvent, 'spontaneous', return_value=True):
+            dock.hideEvent(event)
+        self.assertTrue(dock.drawing)
+        dock.setFloating(True)
+        QApplication.processEvents()
+        self.assertTrue(dock.drawing)
+        dock.close()
+        QApplication.processEvents()
+        self.assertFalse(dock.drawing)
+        self.assertFalse(window.speciesDockWidget.isVisible())
+        QTest.keyClick(window, Qt.Key_T)
+        self.assertFalse(dock.drawing)
+
+    def test_delete_in_the_measurements_panel_leaves_the_tracks(self):
+        window = self.window
+        self.drag((40, 40), (100, 80))
+        window.measurementsDock.table.setFocus()
+        QApplication.processEvents()
+        QTest.keyClick(window.measurementsDock.table, Qt.Key_Delete)
+        self.assertEqual(list(self.boxes()), [0])
 
 
 if __name__ == '__main__':

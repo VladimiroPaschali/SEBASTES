@@ -803,7 +803,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 text+=' (training set)'
             self.modeLabel.setStyleSheet('color: '+theme.colors()['recordSoft']+'; font-weight: 600;')
         else:
-            text='Viewing'
+            text='Drawing tracks' if self.tracksDock and self.tracksDock.drawing else 'Viewing'
             self.modeLabel.setStyleSheet('')
         self.modeLabel.setText(text)
         self.annotatorBox.setVisible(recording)
@@ -1334,10 +1334,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def selectSpeciesByKey(self, number):
         '''
         selectSpeciesByKey does what a click on the species button number does (btnPress and btnRelease), without the double
-        click check there: two keys within a quarter of a second must not open the species list. Only while recording.
+        click check there: two keys within a quarter of a second must not open the species list. Only while recording or drawing tracks.
         '''
         buttons=self.speciesKeyButtons()
-        if not self.recordBtn.isChecked() or number>len(buttons):
+        if not (self.recordBtn.isChecked() or self.tracksDock.drawing) or number>len(buttons):
             return
         btn=buttons[number-1]
         if self.measureBtn.isChecked():
@@ -1347,6 +1347,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 other.setChecked(False)
         btn.setChecked(not btn.isChecked())
         self.incrementCounters()
+        self.tracksDock.speciesChosen()
 
     def showShortcuts(self):
         shortcutsdlg.ShortcutsDlg(self).exec()
@@ -3046,6 +3047,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def btnRelease(self):
         self.incrementCounters()
+        self.tracksDock.speciesChosen()
 
     def event(self, event):
         if (event.type() == QEvent.KeyPress):
@@ -3753,6 +3755,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.gvRight.setDimmed(False)
             if self.linkBtn.isChecked():
                 self.updateLinkDisplay()
+            elif self.tracksDock and self.tracksDock.drawing:
+                self.tracksDock.showHint()
             else:
                 self.statusBar.clearMessage()
             return
@@ -4540,6 +4544,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # the images are drawn again without the grid: only a persistent one stays on
         if not self.gridSetup['PersistentGrid']:
             self.gridCheck.setChecked(False)
+        if self.recordBtn.isChecked():
+            self.tracksDock.stopDrawing()
         # whatever was half done does not carry over to the other mode (or to another frame): a pair of points, a fish being marked,
         # lines being drawn, a target link, the target that was selected
         self.pairPoints=[]

@@ -340,8 +340,13 @@ class TracksDock(QDockWidget):
 
     def hideEvent(self, event):
         super(TracksDock, self).hideEvent(event)
-        #  a spontaneous hide is the window being minimized, not the panel being closed
-        if not event.spontaneous() and self.isHidden():
+        #  a spontaneous hide is the window being minimized, not the panel being closed. Floating or docking the panel
+        #  also hides it for a moment: look again when that is over
+        if not event.spontaneous():
+            QTimer.singleShot(0, self, self.closed)
+
+    def closed(self):
+        if self.isHidden():
             self.stopDrawing()
             self.drawAction.setEnabled(False)
             self.overlay.update()
