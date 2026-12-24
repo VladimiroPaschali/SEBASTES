@@ -5,6 +5,7 @@ video per camera in place of a folder of still images. Frames are numbered from 
 
 import os
 import struct
+from collections import OrderedDict
 from datetime import datetime, timedelta
 import cv2
 
@@ -13,6 +14,9 @@ VIDEO_TYPES = ['mp4', 'mov', 'm4v', 'avi', 'mkv', 'mts']
 
 #  forward jumps up to this many frames are decoded in sequence instead of seeking
 MAX_GRAB = 60
+
+#  memory for the last decoded frames of each video: 16 frames at 1920x1080
+CACHE_BYTES = 100 * 1000 * 1000
 
 
 class videoSource(object):
@@ -27,11 +31,34 @@ class videoSource(object):
         self.startTime = getCreationTime(filename)
         #  index of the frame the next read() will return
         self.nextFrame = 0
+        #  the last decoded frames by index, the oldest first
+        self.cache = OrderedDict()
 
     def getFrame(self, frame):
         '''
         getFrame returns the requested frame as a BGR numpy array, or None if it
-        can't be read.
+        can't be read. The array is kept for the next requests: don't change it.
+        '''
+        if frame in self.cache:
+            self.cache.move_to_end(frame)
+            return self.cache[frame]
+        if 0 < self.nextFrame - frame <= MAX_GRAB:
+            #  Stepping back. A seek decodes from the key frame before the requested one, which takes
+            #  about half a second: keep the frames just before it, so that the next steps back are free.
+            for previous in range(max(0, frame - self.cacheLength() + 1), frame):
+                self.decode(previous)
+        return self.decode(frame)
+
+    def cacheLength(self):
+        '''
+        cacheLength returns how many frames of this video fit in CACHE_BYTES.
+        '''
+        frameBytes = 3 * self.cap.get(cv2.CAP_PROP_FRAME_WIDTH) * self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        return max(1, int(CACHE_BYTES // frameBytes)) if frameBytes else 1
+
+    def decode(self, frame):
+        '''
+        decode reads a frame from the file and puts it in the cache.
         '''
         if self.nextFrame >= 0 and 0 < frame - self.nextFrame <= MAX_GRAB:
             #  short jump forward (playback, stepping by the sample rate)
@@ -45,6 +72,9 @@ class videoSource(object):
             self.nextFrame = -1
             return None
         self.nextFrame = frame + 1
+        self.cache[frame] = image
+        while len(self.cache) > self.cacheLength():
+            self.cache.popitem(last=False)
         return image
 
     def frameTime(self, frame):
@@ -58,6 +88,7 @@ class videoSource(object):
 
     def release(self):
         self.cap.release()
+        self.cache.clear()
 
 
 def getCreationTime(filename):
