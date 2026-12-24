@@ -2359,6 +2359,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return imgFileLoc
 
         except:
+            # the image of the previous frame must not stand in for one that can't be read
+            gvObj.clearViewer()
             self.showError()
 
     def mouseInWidget(self, imageObj, location, modifier):

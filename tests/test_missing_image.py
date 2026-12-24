@@ -31,6 +31,16 @@ class MissingImageTests(unittest.TestCase):
         self.click()
         self.assertEqual(self.count('targets'), 1)
 
+    def test_an_unreadable_still_does_not_leave_the_previous_image(self):
+        window = self.window
+        window.videoMode = False
+        window.RPath = 'no such folder/'
+        window.leftImageDict = window.rightImageDict = {0: [None, 'no such file.jpg']}
+        window.readImage(window.gvRight)
+        self.assertIsNone(window.gvRight.image.enhancedData)
+        self.assertEqual(len(self.errors), 1)
+        self.errors.clear()
+
 
 if __name__ == '__main__':
     unittest.main()
