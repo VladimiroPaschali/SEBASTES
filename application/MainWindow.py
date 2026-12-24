@@ -5656,6 +5656,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                 dataFolder+filename, {'NAME': 'obs_id', 'name': 'obs_id'} if table=='lines' else {})
                     except PermissionError:
                         inUse.append(filename)
+            for table, names, rows in self.tracksDock.csvTables():
+                filename=self.activeProject+'_' + self.deployment+'_'+table+'.csv'
+                try:
+                    csvexport.writeRows(dataFolder+filename, names, rows)
+                except PermissionError:
+                    inUse.append(filename)
             # write out image adjustments as well
             imageadjustments={'left':self.gvLeft.image.getParameters(), 'right':self.gvRight.image.getParameters()}
             ny.save(dataFolder + self.deployment+'_image_adjustments', imageadjustments)

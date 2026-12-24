@@ -255,6 +255,9 @@ class TracksDock(QDockWidget):
         self.keyActions.append(action)
         return action
 
+    def csvTables(self):
+        return self.store.csvTables() if self.store else []
+
     #  what is on screen
 
     def frame(self):

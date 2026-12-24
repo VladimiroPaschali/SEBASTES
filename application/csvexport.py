@@ -12,7 +12,11 @@ def writeQuery(connection, sql, filename, headers={}):
     '''
     cursor = connection.execute(sql)
     names = [headers.get(column[0], column[0]) for column in cursor.description]
-    columns = [writtenColumn(column) for column in zip(*cursor.fetchall())]
+    writeRows(filename, names, cursor.fetchall())
+
+
+def writeRows(filename, names, rows):
+    columns = [writtenColumn(column) for column in zip(*rows)]
     with open(filename, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         writer.writerow(names)
