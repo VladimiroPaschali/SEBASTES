@@ -11,6 +11,8 @@ class DirectEditDBDlg(QDialog, ui_EditDBDlg.Ui_editDBDlg):
     def __init__(self, parent=None):
         super(DirectEditDBDlg, self).__init__(parent)
         self.setupUi(self)
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
         self.appDB=parent.appDB
         self.dataDB=parent.dataDB
         self.updateFrame.hide()

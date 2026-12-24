@@ -8,6 +8,7 @@ class SpeciesGroupDlg(QDialog, ui_SpeciesGroupDlg.Ui_speciesGroupDlg):
     def __init__(self, parent=None):
         super(SpeciesGroupDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.okBtn.clicked.connect(self.exit)
         self.cancelBtn.clicked.connect(self.cancel)
         

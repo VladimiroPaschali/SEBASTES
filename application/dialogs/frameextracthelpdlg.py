@@ -9,6 +9,7 @@ class FrameExtractHelpDlg(QDialog, ui_FrameExtractHelpDlg.Ui_frameExtractHelpDlg
     def __init__(self, parent=None):
         super(FrameExtractHelpDlg, self).__init__(parent)
         self.setupUi(self)
+        self.extractBtn.setDefault(True)
         self.okBtn.clicked.connect(self.exit)
         self.extractBtn.clicked.connect(self.extractFrameNum)
     

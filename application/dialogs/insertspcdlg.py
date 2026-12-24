@@ -8,6 +8,7 @@ class InsertSpcDlg(QDialog, ui_InsertSpcDlg.Ui_insertSpcDlg):
     def __init__(self, parent=None):
         super(InsertSpcDlg, self).__init__(parent)
         self.setupUi(self)
+        self.saveBtn.setDefault(True)
         self.saveBtn.clicked.connect(self.save)
         self.cancelBtn.clicked.connect(self.cancel)
         self.setColorBtn.clicked.connect(self.getColor)

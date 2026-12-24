@@ -8,6 +8,7 @@ class CamViewSelDlg(QDialog, ui_CamViewSelDlg.Ui_camViewSelDlg):
     def __init__(self,  parent=None):
         super(CamViewSelDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         
         self.okBtn.clicked.connect(self.close)
         self.cancelBtn.clicked.connect(self.close)

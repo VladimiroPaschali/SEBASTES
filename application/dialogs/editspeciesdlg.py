@@ -13,6 +13,8 @@ class EditSpeciesDlg(QDialog, ui_EditSpeciesDlg.Ui_editSpeciesDlg):
     def __init__(self, parent=None):
         super(EditSpeciesDlg, self).__init__(parent)
         self.setupUi(self)
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
         self.dataDB=parent.dataDB
         self.deployment=parent.deployment
         self.fullSpeciesList=parent.speciesList

@@ -10,6 +10,7 @@ class SetActiveCompDlg(QDialog, ui_AssignActivesDlg.Ui_assignActivesDlg):
     def __init__(self,  thing,  parent=None):
         super(SetActiveCompDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.db=parent.db# its the profile db
         self.thing=thing
 

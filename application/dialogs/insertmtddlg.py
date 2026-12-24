@@ -8,6 +8,7 @@ class InsertMtdDlg(QDialog, ui_InsertMtdDlg.Ui_insertMtdDlg):
     def __init__(self, parent=None):
         super(InsertMtdDlg, self).__init__(parent)
         self.setupUi(self)
+        self.saveBtn.setDefault(True)
         self.saveBtn.clicked.connect(self.save)
         self.cancelBtn.clicked.connect(self.cancel)
         self.out_of_sorts=[]

@@ -6,10 +6,15 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import test_project_setup as setup
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import SIGNAL, QSettings, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
-from dialogs import makeseldlg, newprojectdlg, selectprojectdlg, selexportcompdlg
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QPushButton
+from dialogs import (annotatorDlg, directeditDBdlg, editspeciesdlg, guisettingdlg, insertmtddlg, insertspcdlg,
+                     makeseldlg, newprojectdlg, selectprojectdlg, selexportcompdlg)
+
+
+GUI = dict(MeasureLineWidth=1, MeasureLineTailLength=20, TargetLineColor=(0, 0, 0), SceneColor=(0, 0, 0), BoxLineThickness=1,
+           LabelTextSize=10, PlaybackSpeedAdjust=1.0, LabelSpeciesParam=0, DefaultMetadataSelection='clear', ShowClassOnLabel='true')
 
 
 class DialogCase(unittest.TestCase):
@@ -35,6 +40,31 @@ class DialogCase(unittest.TestCase):
 
 def press(widget, key=Qt.Key_Return):
     QTest.keyClick(widget.focusWidget() or widget, key)
+
+
+class EnterTests(DialogCase):
+    def test_enter_presses_only_the_accept_button(self):
+        self.parent.guiSettings = dict(GUI)
+        self.parent.dataDB = None
+        self.parent.speciesList, self.parent.deployment = [], 'D'
+        self.parent.timestamp_format, self.parent.annotator = '', 'A'
+        accepting = {annotatorDlg.AnnotatorDlg: 'okBtn', guisettingdlg.GuiSettingDlg: 'saveBtn',
+                     insertmtddlg.InsertMtdDlg: 'saveBtn', insertspcdlg.InsertSpcDlg: 'saveBtn',
+                     newprojectdlg.NewProjectDlg: 'okBtn', directeditDBdlg.DirectEditDBDlg: None,
+                     editspeciesdlg.EditSpeciesDlg: None}
+        for cls, expected in accepting.items():
+            if cls is editspeciesdlg.EditSpeciesDlg:
+                self.parent.dataDB = self.parent.appDB
+                self.run_sql('CREATE TABLE targets (deployment_id TEXT, frame_number INT, target_number INT, species_group TEXT)')
+            dialog = cls(self.parent)
+            pressed = []
+            for button in dialog.findChildren(QPushButton):
+                button.clicked.disconnect() if button.receivers(SIGNAL('clicked()')) else None
+                button.clicked.connect(lambda checked=False, name=button.objectName(): pressed.append(name))
+            dialog.show()
+            press(dialog)
+            self.assertEqual(pressed, [expected] if expected else [], cls.__name__)
+            dialog.hide()
 
 
 class ProjectTests(DialogCase):

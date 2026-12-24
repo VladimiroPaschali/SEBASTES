@@ -23,6 +23,7 @@ class SelExportCompDlg(QDialog, ui_ExportProfileDlg.Ui_exportProfileDlg):
     def __init__(self, parent=None):
         super(SelExportCompDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.appDB=parent.appDB
         self.selProfilesBtn.clicked.connect(self.callUpDlg)
         self.selSpcCollectionsBtn.clicked.connect(self.callUpDlg)

@@ -8,6 +8,7 @@ class AnnotatorDlg(QDialog, ui_AnnotatorDlg.Ui_annotatorDlg):
     def __init__(self, parent=None):
         super(AnnotatorDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.annotator='UNID'
         self.okBtn.clicked.connect(self.getAnnotator)
         self.cancelBtn.clicked.connect(self.close)

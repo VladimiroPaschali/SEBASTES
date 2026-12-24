@@ -8,6 +8,7 @@ class GridSetupDlg(QDialog, ui_GridSetupDlg.Ui_gridSetupDlg):
     def __init__(self, parent=None):
         super(GridSetupDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.gridSetup=parent.gridSetup
         self.okBtn.clicked.connect(self.exit)
         self.cancelBtn.clicked.connect(self.cancel)

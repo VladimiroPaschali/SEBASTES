@@ -10,6 +10,7 @@ class NewProfileDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def __init__(self, parent):
         super().__init__(parent)
         self.setupUi(self)
+        self.saveBtn.setDefault(True)
         self.appDB = parent.appDB
         self.profile = None
         self.setWindowTitle('Create a new profile')

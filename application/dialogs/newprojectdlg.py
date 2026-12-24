@@ -9,6 +9,7 @@ class NewProjectDlg(QDialog, ui_NewProjectDlg.Ui_newProjectDlg):
     def __init__(self, parent):
         super(NewProjectDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.appDB=parent.appDB
         self.okBtn.clicked.connect(self.exitCheck)
         self.cancelBtn.clicked.connect(self.cancel)

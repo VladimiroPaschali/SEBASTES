@@ -10,6 +10,7 @@ class SetActiveProfilesDlg(QDialog, ui_SetActiveProfilesDlg.Ui_setActiveProfiles
     def __init__(self, parent=None):
         super(SetActiveProfilesDlg, self).__init__(parent)
         self.setupUi(self)
+        self.okBtn.setDefault(True)
         self.db=parent.appDB.db
         self.setProjectsBtn.clicked.connect(self.callUpDlg)
         self.setProfilesBtn.clicked.connect(self.callUpDlg)

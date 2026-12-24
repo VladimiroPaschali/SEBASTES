@@ -8,6 +8,7 @@ class GuiSettingDlg(QDialog, ui_GuiSettingDlg.Ui_guiSettingDlg):
     def __init__(self, parent=None):
         super(GuiSettingDlg, self).__init__(parent)
         self.setupUi(self)
+        self.saveBtn.setDefault(True)
         self.guiSettings=parent.guiSettings
         self.saveBtn.clicked.connect(self.exit)
         self.cancelBtn.clicked.connect(self.cancel)

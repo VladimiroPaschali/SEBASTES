@@ -9,6 +9,7 @@ class TimestampExtractHelpDlg(QDialog, ui_TimestampExtractHelpDlg.Ui_timestampEx
     def __init__(self, parent=None):
         super(TimestampExtractHelpDlg, self).__init__(parent)
         self.setupUi(self)
+        self.extractBtn.setDefault(True)
         self.okBtn.clicked.connect(self.exit)
         self.extractBtn.clicked.connect(self.extractTimestamp)
     
