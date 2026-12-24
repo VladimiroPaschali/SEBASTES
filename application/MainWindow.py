@@ -191,6 +191,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.frameBox.returnPressed.connect(self.getFrame)
         # editingFinished comes after returnPressed: the box then shows the frame that is on screen
         self.frameBox.editingFinished.connect(self.restoreFrameBox)
+        for field in (self.frameBox, self.sampleRateEdit, self.rateOffsetEdit):
+            field.returnPressed.connect(self.focusImage)
+        # the fps box handles Enter itself and also finishes editing when another widget takes the focus
+        self.playSpeedBox.editingFinished.connect(lambda: self.playSpeedBox.hasFocus() and self.focusImage())
         self.stereoOnlyCheckBox.setChecked(False)
         self.lockfile=None
         self.lockPath=None
@@ -208,6 +212,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         for btn in self.spcButtons:
             btn.setCheckable(True)
             btn.setAutoExclusive(False)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             btn.pressed.connect(self.btnPress)
             btn.released.connect(self.btnRelease)
             cnt+=1
@@ -323,6 +328,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.playSpeedSlider.valueChanged.connect(self.playSpeedBox.setValue)
         self.playSpeedBox.valueChanged.connect(self.playSpeedSlider.setValue)
         self.imageSlider.valueChanged.connect( self.__changeImage)
+        self.imageSlider.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # a click on the timeline, or Enter in a field of the playback bar, gives the keys back to the images
         
 
         self.adjLeftBtn.clicked.connect(self.showAdjustmentsDialog)
@@ -651,6 +658,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measurementBox=QComboBox(bar)
         self.measurementBox.setToolTip('Measurement type')
         self.measurementBox.setMinimumWidth(110)
+        self.measurementBox.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.toolbarAction[self.measurementBox]=bar.addWidget(self.measurementBox)
         bar.addSeparator()
         addTool(self.linkBtn)
@@ -822,6 +830,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def eventFilter(self, obj, event):
         eventType=event.type()
         views=(self.gvLeft, self.gvRight)
+        if eventType == QEvent.Type.MouseButtonPress and obj is self.imageSlider:
+            self.focusImage()
         if eventType in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             if event.key() == Qt.Key_Space:
                 imageFocus=isinstance(obj, QWidget) and any(view is obj or view.isAncestorOf(obj) for view in views)
@@ -3736,6 +3746,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if 0<=index<len(self.leftImageFrames):
             return str(self.leftImageFrames[index])
         return self.frameBox.text()
+
+    def focusImage(self, *args):
+        (self.gvRight if self.activeGV=='Right' else self.gvLeft).setFocus()
 
     def restoreFrameBox(self):
         # a number typed in the Frame box and not confirmed with Enter is dropped when the box loses the focus
