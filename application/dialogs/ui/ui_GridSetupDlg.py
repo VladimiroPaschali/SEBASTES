@@ -173,7 +173,7 @@ class Ui_gridSetupDlg(object):
         gridSetupDlg.setWindowTitle(QCoreApplication.translate("gridSetupDlg", u"Grid Setup", None))
         self.label_2.setText(QCoreApplication.translate("gridSetupDlg", u"Grid Size", None))
         self.label_4.setText(QCoreApplication.translate("gridSetupDlg", u"Line Thickness", None))
-        self.label_3.setText(QCoreApplication.translate("gridSetupDlg", u"Radomize Cell", None))
+        self.label_3.setText(QCoreApplication.translate("gridSetupDlg", u"Randomize Cell", None))
         self.randomCheck.setText("")
         self.label.setText(QCoreApplication.translate("gridSetupDlg", u"Grid Line Color", None))
         self.gridlineColorLabel.setText("")
