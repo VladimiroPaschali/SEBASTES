@@ -67,6 +67,48 @@ class EnterTests(DialogCase):
             dialog.hide()
 
 
+class EditSpeciesTests(DialogCase):
+    def test_change_all_keeps_to_the_range_and_change_stops_after_the_last_fish(self):
+        self.run_sql('CREATE TABLE targets (deployment_id TEXT, frame_number INT, target_number INT, species_group TEXT, time_stamp TEXT, annotator TEXT)')
+        for frame in (0, 100, 200):
+            self.run_sql("INSERT INTO targets (deployment_id, frame_number, target_number, species_group) VALUES ('D', %d, 1, 'a''b')" % frame)
+        self.parent.dataDB = self.parent.appDB
+        self.parent.speciesList, self.parent.deployment = ['Other'], 'D'
+        self.parent.timestamp_format, self.parent.annotator = '%Y', 'A'
+        dialog = editspeciesdlg.EditSpeciesDlg(self.parent)
+        seen = []
+        dialog.goToTargetEvent.connect(lambda frame, target, zoom: seen.append(frame))
+
+        def species():
+            return [row[0] for row in self.rows('SELECT species_group FROM targets ORDER BY frame_number')]
+
+        # nothing chosen yet
+        for button in (dialog.nextBtn, dialog.changeBtn):
+            button.click()
+        dialog.spinBox.setValue(dialog.spinBox.value() + 1)
+        self.assertEqual((seen, self.fixture.warning.call_count), ([], 0))
+
+        dialog.fromSpeciesBox.setCurrentIndex(0)
+        self.assertEqual((seen, dialog.targetCountLabel.text()), ([0], '2'))
+        dialog.endFrameEdit.setText('0')
+        dialog.endFrameEdit.editingFinished.emit()
+        self.assertEqual(dialog.targetCountLabel.text(), '1')
+        dialog.toSpeciesBox.setCurrentIndex(0)
+        self.fixture.warning.return_value = QMessageBox.Yes
+        dialog.changeAllBtn.click()
+        self.assertEqual(species(), ['Other', "a'b", "a'b"])
+
+        dialog.startFrameEdit.setText('')
+        dialog.changeAllBtn.click()
+        dialog.startFrameEdit.setText('100')
+        dialog.endFrameEdit.setText('100')
+        dialog.endFrameEdit.editingFinished.emit()
+        dialog.nextBtn.click()
+        dialog.nextBtn.click()
+        dialog.changeBtn.click()
+        self.assertEqual(species(), ['Other', "a'b", "a'b"])
+
+
 class ProjectTests(DialogCase):
     def addProject(self, name, collection='C'):
         self.run_sql("INSERT INTO PROJECTS (project, description, database_path, species_collection, metadata_group, active) "
