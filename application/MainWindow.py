@@ -1859,50 +1859,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
         self.createLock()
 
-        # add annotator and time stamp field if it doesnt exist
-        query = self.dataDB.dbQuery("PRAGMA table_info('TARGETS')")
-        fields=[]
-        for field in query:
-            fields.append(field[1])
-        if not 'ANNOTATOR' in fields:
-            self.dataDB.dbExec("ALTER TABLE TARGETS ADD COLUMN ANNOTATOR TEXT;")
-            self.dataDB.dbExec("ALTER TABLE FRAME_METADATA ADD COLUMN ANNOTATOR TEXT;")
-            self.dataDB.dbExec("ALTER TABLE FRAMES ADD COLUMN ANNOTATOR TEXT;")
-            self.dataDB.dbExec("ALTER TABLE BOUNDING_BOXES ADD COLUMN ANNOTATOR TEXT;")
-
-        # check for timastamp field in db, if not, add it
-        query = self.dataDB.dbQuery("PRAGMA table_info('TARGETS')")
-        fields=[]
-        for field in query:
-            fields.append(field[1])
-        if not 'TIME_STAMP' in fields:
-            self.dataDB.dbExec("ALTER TABLE TARGETS ADD COLUMN TIME_STAMP TEXT;")
-            self.dataDB.dbExec("ALTER TABLE FRAMES ADD COLUMN TIME_STAMP TEXT;")
-
-        # check for timastamp field in db, if not, add it
-        query = self.dataDB.dbQuery("PRAGMA table_info('TARGETS')")
-        fields=[]
-        for field in query:
-            fields.append(field[1])
-        if not 'PROJECT' in fields:
-            self.dataDB.dbExec("ALTER TABLE DEPLOYMENT ADD COLUMN PROJECT TEXT;")
-            self.dataDB.dbExec("ALTER TABLE TARGETS ADD COLUMN PROJECT TEXT;")
-            self.dataDB.dbExec("ALTER TABLE FRAME_METADATA ADD COLUMN PROJECT TEXT;")
-            self.dataDB.dbExec("ALTER TABLE FRAMES ADD COLUMN PROJECT TEXT;")
-            self.dataDB.dbExec("ALTER TABLE BOUNDING_BOXES ADD COLUMN PROJECT TEXT;")
-            for table in ['DEPLOYMENT', 'TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES']:
-                self.dataDB.dbExec("UPDATE "+table+" SET PROJECT='"+sqlQuote(self.activeProject)+"'")
-
         # points and lengths have their own tables: an older deployment has them in targets
-        dbupgrade.upgrade(self.dataDB.db, self.baseDir+'/schema/v3ChangesToDB.db.sql')
+        dbupgrade.upgrade(self.dataDB.db, self.baseDir+'/schema/v3ChangesToDB.db.sql', self.activeProject)
 
-        # measurement names
-        query = self.dataDB.dbQuery("PRAGMA table_info('LINES')")
-        fields=[]
-        for field in query:
-            fields.append(field[1])
-        if not 'NAME' in fields:
-            self.dataDB.dbExec("ALTER TABLE LINES ADD COLUMN NAME TEXT;")
         # now load the profile
         self.activeProfile=profile
         if not self.loadProfile():

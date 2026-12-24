@@ -13,6 +13,10 @@ from dbConnection import execute
 MOVED = ['LX', 'LY', 'RX', 'RY', 'RANGE', 'ERROR', 'LENGTH', 'LHX', 'LHY', 'LTX', 'LTY', 'RHX', 'RHY', 'RTX', 'RTY',
          'HX', 'HY', 'HZ', 'TX', 'TY', 'TZ']
 
+#  the columns added to the old tables before version 3
+ADDED = {'ANNOTATOR': ['TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES'], 'TIME_STAMP': ['TARGETS', 'FRAMES'],
+         'PROJECT': ['DEPLOYMENT', 'TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES']}
+
 SAME_TARGET = 'n.deployment_id=t.deployment_id AND n.frame_number=t.frame_number AND n.target_number=t.target_number'
 
 #  A target marked in one image only has no position in space. A target that has its row already is left alone: an upgrade
@@ -35,20 +39,37 @@ FROM targets t
 WHERE length IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lines n WHERE ''' + SAME_TARGET + " AND n.line_label='length')"
 
 
-def upgrade(db, script):
+def upgrade(db, script, project):
     '''
     upgrade adds what the version 3 script creates and is missing, and moves the measurements that are still in TARGETS.
-    It is one transaction, after a copy of the file: if it fails the database stays as it was and can be tried again.
+    It is one transaction, after a copy of an old file: if it fails the database stays as it was and can be tried again.
+    The rows of an old database that have no project get the given one.
     '''
-    found = names(db, "SELECT name FROM pragma_table_info('TARGETS')")
+    found = columns(db, 'TARGETS')
     moved = [column for column in MOVED if column in found]
-    if not moved and {'POINTS', 'LINES', 'TARGET_SUMMARY'} <= set(names(db, 'SELECT name FROM sqlite_master')):
+    old = bool(moved) or not set(ADDED) <= set(found)
+    if (not old and {'POINTS', 'LINES', 'TARGET_SUMMARY'} <= set(names(db, 'SELECT name FROM sqlite_master'))
+            and 'NAME' in columns(db, 'LINES')):
         return
-    if moved:
+    if old:
         backup(db.databaseName())
     execute(db, 'BEGIN IMMEDIATE')
     try:
+        tables = names(db, 'SELECT name FROM sqlite_master')
+        for column, wanted in ADDED.items():
+            for table in wanted:
+                if table in tables and column not in columns(db, table):
+                    execute(db, 'ALTER TABLE %s ADD COLUMN %s TEXT' % (table, column))
         runScript(db, script)
+        #  measurement names
+        if 'NAME' not in columns(db, 'LINES'):
+            execute(db, 'ALTER TABLE lines ADD COLUMN NAME TEXT')
+        #  before the copy, which takes the project of the target
+        if old:
+            tables = names(db, 'SELECT name FROM sqlite_master')
+            for table in ADDED['PROJECT'] + ['POINTS', 'LINES']:
+                if table in tables:
+                    execute(db, 'UPDATE %s SET project=? WHERE project IS NULL' % table, [project])
         #  an older SEBASTES drops LX first, once everything has been copied
         if 'LX' in moved:
             execute(db, COPY_POINTS)
@@ -59,6 +80,10 @@ def upgrade(db, script):
     except Exception:
         execute(db, 'ROLLBACK')
         raise
+
+
+def columns(db, table):
+    return names(db, "SELECT name FROM pragma_table_info('%s')" % table)
 
 
 def names(db, statement):
@@ -84,5 +109,15 @@ def backup(fileName):
     copy = fileName + '.bak-before-v3'
     if os.path.exists(copy):
         return
-    with closing(sqlite3.connect(fileName)) as source, closing(sqlite3.connect(copy)) as target:
-        source.backup(target)
+    #  under another name until it is complete: half a copy must not pass for the copy of the next attempt
+    temporary = copy + '.tmp'
+    try:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        with closing(sqlite3.connect(fileName)) as source, closing(sqlite3.connect(temporary)) as target:
+            source.backup(target)
+        os.replace(temporary, copy)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        raise

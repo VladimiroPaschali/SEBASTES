@@ -54,7 +54,7 @@ class DbUpgradeTests(unittest.TestCase):
         connection = dbConnection(self.file, '', '', label=uuid4().hex, driver='QSQLITE')
         connection.dbOpen()
         self.connections.append(connection)
-        dbupgrade.upgrade(connection.db, SCRIPT)
+        dbupgrade.upgrade(connection.db, SCRIPT, PROJECT)
 
     def rows(self, sql, file=None):
         with closing(sqlite3.connect(file or self.file)) as conn:
@@ -74,7 +74,7 @@ class DbUpgradeTests(unittest.TestCase):
             (DEPLOYMENT, 3, 1, 'range_to_target', 10, 20, 30, 40, None, None, None, None, None),
             ('renamed folder', 3, 1, 'single_image_mark', 1, 2, None, None, None, None, None, None, None)])
         self.assertEqual(self.rows('SELECT * FROM lines'),
-                         [(PROJECT, DEPLOYMENT, 2, 2, 'length', 1, 2, 3, 4, 5, 6, 7, 8, 9.5, 10, 11, 12, 13, 14, 25.5, 0.7)])
+                         [(PROJECT, DEPLOYMENT, 2, 2, 'length', 1, 2, 3, 4, 5, 6, 7, 8, 9.5, 10, 11, 12, 13, 14, 25.5, 0.7, None)])
         self.assertEqual([row[1] for row in self.rows('PRAGMA table_info(targets)')],
                          ['PROJECT', 'DEPLOYMENT_ID', 'FRAME_NUMBER', 'TARGET_NUMBER', 'SPECIES_GROUP', 'TARGET_LINK', 'COMMENT',
                           'ANNOTATOR', 'TIME_STAMP'])
@@ -112,6 +112,21 @@ class DbUpgradeTests(unittest.TestCase):
                          " VALUES (?, ?, 1, 1, 'single_image_mark', 10, 20)", (PROJECT, DEPLOYMENT))
         self.upgrade()
         self.checkUpgraded()
+
+    def test_nothing_is_changed_without_a_copy_and_rows_get_their_project(self):
+        with closing(sqlite3.connect(self.file)) as conn, conn:
+            conn.execute('ALTER TABLE targets DROP COLUMN annotator')
+            conn.execute('UPDATE targets SET project=NULL')
+        before = self.dump()
+        with patch.object(dbupgrade.os, 'replace', side_effect=OSError('disk full')), self.assertRaises(OSError):
+            self.upgrade()
+        self.assertEqual(self.dump(), before)
+        self.assertEqual(os.listdir(self.folder), ['project_deployment.db'])
+        self.upgrade()
+        for table in ('targets', 'points', 'lines'):
+            self.assertEqual(self.rows('SELECT DISTINCT project FROM ' + table), [(PROJECT,)])
+        with closing(sqlite3.connect(self.file + '.bak-before-v3')) as conn:
+            self.assertEqual(list(conn.iterdump()), before)
 
     def test_columns_left_over_after_the_copy_are_only_dropped(self):
         self.upgrade()
