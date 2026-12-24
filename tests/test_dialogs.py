@@ -7,8 +7,9 @@ from uuid import uuid4
 
 import test_project_setup as setup
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QWidget
-from dialogs import selexportcompdlg
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+from dialogs import makeseldlg, newprojectdlg, selectprojectdlg, selexportcompdlg
 
 
 class DialogCase(unittest.TestCase):
@@ -30,6 +31,57 @@ class DialogCase(unittest.TestCase):
 
     def rows(self, sql, database=None):
         return [list(row) for row in (database or self.parent.appDB).dbQuery(sql)]
+
+
+def press(widget, key=Qt.Key_Return):
+    QTest.keyClick(widget.focusWidget() or widget, key)
+
+
+class ProjectTests(DialogCase):
+    def addProject(self, name, collection='C'):
+        self.run_sql("INSERT INTO PROJECTS (project, description, database_path, species_collection, metadata_group, active) "
+                     "VALUES ('%s', '', 'NA', '%s', 'NoMetadata', 'Yes')" % (name, collection))
+
+    def test_enter_confirms_the_selected_row_and_a_new_inactive_project_has_its_own_data(self):
+        self.addProject('P')
+        dialog = selectprojectdlg.SelectProjectDlg(self.parent)
+        dialog.show()
+        press(dialog)
+        self.assertTrue(dialog.isVisible())
+        dialog.projectView.selectRow(0)
+        press(dialog)
+        self.assertEqual((dialog.result(), dialog.selectedProject), (QDialog.Accepted, 'P'))
+
+        dialog = selectprojectdlg.SelectProjectDlg(self.parent)
+        dialog.projectView.selectRow(0)
+        self.run_sql("INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES ('Other', '')")
+
+        def create(new):
+            new.speciesBox.setCurrentText('Other')
+            new.metadataBox.setCurrentText('NoMetadata')
+            new.noRadio.setChecked(True)
+            warned = self.fixture.warning.call_count
+            for name in ('a:b', 'a/b', '  '):
+                new.projNameEdit.setText(name)
+                new.okBtn.click()
+            self.assertEqual(self.fixture.warning.call_count, warned + 3)
+            new.projNameEdit.setText('Inactive')
+            new.okBtn.click()
+            return new.result()
+
+        with patch.object(newprojectdlg.NewProjectDlg, 'exec_', create):
+            dialog.createNewProjBtn.click()
+        self.assertEqual(self.rows('SELECT project FROM PROJECTS'), [['P'], ['Inactive']])
+        self.assertEqual(dialog.selectedProjectDict['species_collection'], 'Other')
+        self.assertEqual(dialog.selectedProjectDict['project'], 'Inactive')
+
+        choice = makeseldlg.MakeSelDlg(self.parent, 'species')
+        choice.show()
+        press(choice)
+        self.assertTrue(choice.isVisible())
+        choice.dataView.selectRow(0)
+        press(choice)
+        self.assertEqual((choice.result(), choice.value), (QDialog.Accepted, 'Other'))
 
 
 class ExportImportTests(DialogCase):

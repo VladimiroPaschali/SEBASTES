@@ -43,6 +43,10 @@ class NewProjectDlg(QDialog, ui_NewProjectDlg.Ui_newProjectDlg):
         if name=='':
             QMessageBox.warning(self, "ERROR", 'Give the project a name!')
             return False
+        # the name is part of the file name of the data database
+        if any(c in name for c in '<>:"/\\|?*'):
+            QMessageBox.warning(self, "ERROR", 'A project name can\'t contain any of these characters: <>:"/\\|?*')
+            return False
         if self.speciesBox.currentIndex()<0 or self.metadataBox.currentIndex()<0:
             QMessageBox.warning(self, "ERROR", 'Select species and metadata!')
             return False

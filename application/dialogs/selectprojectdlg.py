@@ -4,6 +4,7 @@ from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from PySide6 import QtSql
 from dialogs.ui import  ui_SelectProjectDlg
+from dbConnection import execute
 
 
 class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
@@ -27,30 +28,32 @@ class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
         self.projectView.setSelectionModel(self.projSelModel)
         
         self.projSelModel.selectionChanged.connect(self.selectionAction)
+        self.projectView.doubleClicked.connect(self.exit)
+        self.okBtn.setDefault(True)
+        self.createNewProjBtn.setAutoDefault(False)
         
         self.refreshList()
+        self.projectView.setFocus()
         
     def refreshList(self):
         self.projModel.setQuery("SELECT * FROM PROJECTS WHERE ACTIVE='Yes'", self.appDB.db)
+        self.choose(None)
         self.projectView.reset()
         self.projectView.resizeColumnsToContents()
         self.projectView.scrollToBottom()
         
     def selectionAction(self):
+        rows=self.projSelModel.selectedRows()
+        self.choose(self.projModel.data(rows[0], Qt.DisplayRole) if rows else None)
+
+    def choose(self, name):
+        # read from the database: a project that is not active is not in the list
+        self.selectedProject=name
         self.selectedProjectDict={}
-        selObj=self.projectView.currentIndex()
-        index= self.projModel.index(selObj.row(), 0, QModelIndex())
-        self.selectedProject=self.projModel.data(index, Qt.DisplayRole)
-        index= self.projModel.index(selObj.row(), 2, QModelIndex())
-        db_path=self.projModel.data(index, Qt.DisplayRole)
-        index= self.projModel.index(selObj.row(), 3, QModelIndex())
-        spc_collection=self.projModel.data(index, Qt.DisplayRole)
-        index= self.projModel.index(selObj.row(), 4, QModelIndex())
-        metadata=self.projModel.data(index, Qt.DisplayRole)
-        self.selectedProjectDict.update({'project':self.selectedProject,
-                                                    'database_path':db_path, 
-                                                    'species_collection':spc_collection, 
-                                                    'metadata_group':metadata})
+        query=execute(self.appDB.db, "SELECT PROJECT, DATABASE_PATH, SPECIES_COLLECTION, METADATA_GROUP FROM PROJECTS WHERE PROJECT=?", [name])
+        if query.next():
+            self.selectedProjectDict={'project':query.value(0), 'database_path':query.value(1),
+                'species_collection':query.value(2), 'metadata_group':query.value(3)}
         
     def createProject(self):
         from dialogs import newprojectdlg
@@ -58,12 +61,12 @@ class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
         if dlg.exec_():
             self.refreshList()
             # select the new one
-            self.selectedProject=dlg.projNameEdit.text().strip()
+            name=dlg.projNameEdit.text().strip()
             for i in range(self.projModel.rowCount()):
-                index1= self.projModel.index(i, 0, QModelIndex())
-                if self.projModel.data(index1, Qt.DisplayRole)==self.selectedProject :
+                if self.projModel.data(self.projModel.index(i, 0), Qt.DisplayRole)==name:
                     self.projectView.selectRow(i)
                     break
+            self.choose(name)
 
     @Slot()
     def cancel(self):
@@ -73,6 +76,5 @@ class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
     def exit(self):
         if not self.selectedProject:
             QMessageBox.warning(self, "ERROR", 'Nothing was selected!')
-            self.reject()
             return
         self.accept()

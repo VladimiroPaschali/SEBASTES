@@ -25,6 +25,9 @@ class MakeSelDlg(QDialog, ui_MakeSelDlg.Ui_makeSelDlg):
         self.dataView.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.dataView.setSelectionModel(self.viewSelModel)
         self.viewSelModel.selectionChanged.connect(self.selectionAction)
+        self.dataView.doubleClicked.connect(self.exit)
+        self.selectBtn.setDefault(True)
+        self.dataView.setFocus()
         
         
         self.appDB=parent.appDB
@@ -41,7 +44,6 @@ class MakeSelDlg(QDialog, ui_MakeSelDlg.Ui_makeSelDlg):
         from dialogs.newprofiledlg import NewProfileDlg
         dlg = NewProfileDlg(self)
         if dlg.exec() == QDialog.Accepted:
-            self.value = None
             self.loadView()
             while self.viewModel.canFetchMore():
                 self.viewModel.fetchMore()
@@ -51,6 +53,7 @@ class MakeSelDlg(QDialog, ui_MakeSelDlg.Ui_makeSelDlg):
                     break
 
     def loadView(self):
+        self.value = None
         if self.mode=='profile':
             if self.action=='imp_exp':
                 self.viewModel.setQuery("SELECT profile, description FROM PROFILES", self.appDB.db)
@@ -81,9 +84,8 @@ class MakeSelDlg(QDialog, ui_MakeSelDlg.Ui_makeSelDlg):
         self.dataView.reset()
         self.dataView.resizeColumnsToContents()
     def selectionAction(self):
-        selObj=self.dataView.currentIndex()
-        index1= self.viewModel.index(selObj.row(), 0, QModelIndex())
-        self.value=self.viewModel.data(index1, Qt.DisplayRole)
+        rows=self.viewSelModel.selectedRows()
+        self.value=self.viewModel.data(rows[0], Qt.DisplayRole) if rows else None
            
     @Slot()
     def cancel(self):
@@ -93,6 +95,5 @@ class MakeSelDlg(QDialog, ui_MakeSelDlg.Ui_makeSelDlg):
     def exit(self):
         if self.value==None:
             QMessageBox.warning(self, "ERROR", "Ya didn't select anythin'!")
-            self.reject()
             return
         self.accept()
