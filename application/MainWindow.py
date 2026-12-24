@@ -268,6 +268,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measurementsDock.linkRequested.connect(self.linkFromTable)
         self.measurementsDock.fishRenamed.connect(self.refreshObservationLabels)
         self.measurementsDock.deleteRequested.connect(self.deleteMeasurements)
+        self.measurementsDock.table.passKey.connect(lambda event: self.__keyPressEvent(self.measurementsDock.table, event))
         self.recordBtn.toggled.connect(self.measurementsDock.setDeletionEnabled)
         # the ticks of the timeline follow the measurements
         self.measurementsDock.refreshed.connect(self.updateTimelineMarks)
@@ -2542,8 +2543,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.computeMatchBox.setChecked(True)
                 
         elif (ev.key() == Qt.Key_Delete):
-
-            self.deleteSelMark()
+            if ivObj is self.measurementsDock.table:
+                self.measurementsDock.requestDelete()
+            else:
+                self.deleteSelMark()
 
 
         elif (ev.key() == Qt.Key_Home):

@@ -39,6 +39,19 @@ class CompactHeader(QHeaderView):
         return size
 
 
+class MeasurementsTable(QTableWidget):
+
+    #  Delete and the frame keys, for the main window: a floating dock does not pass them on by itself
+    passKey = Signal(object)
+
+    def keyPressEvent(self, event):
+        if (event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Left, Qt.Key.Key_Right)
+                and self.state() != QAbstractItemView.State.EditingState):
+            self.passKey.emit(event)
+        else:
+            super(MeasurementsTable, self).keyPressEvent(event)
+
+
 class MeasurementsDock(QDockWidget):
 
     #  frame and target number of the clicked row
@@ -60,7 +73,7 @@ class MeasurementsDock(QDockWidget):
         self.filling = False
         self.deletionEnabled = False
 
-        self.table = QTableWidget(0, len(COLUMNS))
+        self.table = MeasurementsTable(0, len(COLUMNS))
         self.table.setObjectName('measurementsTable')
         self.table.setHorizontalHeader(CompactHeader(self.table))
         self.table.setHorizontalHeaderLabels(COLUMNS)
