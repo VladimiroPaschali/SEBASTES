@@ -53,24 +53,45 @@ def has_identity(db, deployment, observation):
     return query.next()
 
 
+def has_tracks(db):
+    """The table of the fish tracks is only made by the first change in the Fish tracks panel."""
+    return execute(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND upper(name)='TRACKS'").next()
+
+
+def used_names(db, deployment):
+    """The names already given to fish: in the measurements, the targets and the tracks."""
+    sql = """SELECT name FROM lines WHERE deployment_id=? AND name IS NOT NULL
+        UNION SELECT fish_name FROM targets WHERE deployment_id=? AND fish_name IS NOT NULL"""
+    values = [deployment, deployment]
+    if has_tracks(db):
+        sql += ' UNION SELECT fish_name FROM tracks WHERE deployment_id=?'
+        values.append(deployment)
+    query = execute(db, sql, values)
+    names = set()
+    while query.next():
+        names.add(query.value(0))
+    return names
+
+
+def free_name(db, deployment, species, used=None):
+    """The first free "<species> <n>". To name many fish pass the same used set: each new name is added to it."""
+    if used is None:
+        used = used_names(db, deployment)
+    prefix = (species or 'Fish') + ' '
+    start = prefix.casefold()
+    names = [name.casefold() for name in used]
+    numbers = {int(name[len(start):]) for name in names if name.startswith(start) and name[len(start):].isdecimal()}
+    number = 1
+    while number in numbers:
+        number += 1
+    used.add(prefix + str(number))
+    return prefix + str(number)
+
+
 def next_name(db, deployment, observation):
     query = execute(db, 'SELECT species_group FROM targets WHERE deployment_id=? AND frame_number=? AND target_number=?',
                     (deployment, *observation))
-    species = (query.value(0) if query.next() else '') or 'Fish'
-    prefix = species + ' '
-    names = execute(db, """SELECT name FROM lines WHERE deployment_id=? AND name IS NOT NULL
-        UNION SELECT fish_name FROM targets WHERE deployment_id=? AND fish_name IS NOT NULL""", (deployment, deployment))
-    used_numbers = set()
-    while names.next():
-        name = names.value(0).casefold()
-        start = prefix.casefold()
-        suffix = name[len(start):]
-        if name.startswith(start) and suffix.isdecimal():
-            used_numbers.add(int(suffix))
-    number = 1
-    while number in used_numbers:
-        number += 1
-    return prefix + str(number)
+    return free_name(db, deployment, query.value(0) if query.next() else '')
 
 
 def names(db, deployment, observation):
@@ -92,12 +113,32 @@ def restore_names(db, saved):
 
 def rename(db, deployment, observation, name):
     with transaction(db):
+        old_names = set()
+        query = execute(db, FISH + """
+            SELECT fish_name FROM targets JOIN fish ON (frame_number,target_number)=(frame,target) WHERE deployment_id=?
+            UNION SELECT name FROM lines JOIN fish ON (frame_number,target_number)=(frame,target) WHERE deployment_id=?
+            """, (deployment, *observation, deployment, deployment, deployment, deployment))
+        while query.next():
+            old_names.add(query.value(0))
+        query.finish()
         for table, column in NAME_COLUMNS:
             execute(db, FISH + f"""
                 UPDATE {table} SET {column}=? WHERE deployment_id=?
                 AND (frame_number,target_number) IN (SELECT frame,target FROM fish)
                 AND {column} IS NOT ?
                 """, (deployment, *observation, deployment, deployment, name, deployment, name))
+        if name and has_tracks(db):
+            rename_tracks(db, deployment, old_names - {name, '', None}, name)
+
+
+def rename_tracks(db, deployment, old_names, name):
+    """A track follows its fish when no measurement keeps the old name. Two tracks never get the same name."""
+    for old in sorted(old_names):
+        execute(db, """UPDATE tracks SET fish_name=? WHERE deployment_id=? AND fish_name=?
+            AND NOT EXISTS (SELECT 1 FROM lines WHERE deployment_id=? AND name=?)
+            AND NOT EXISTS (SELECT 1 FROM targets WHERE deployment_id=? AND fish_name=?)
+            AND NOT EXISTS (SELECT 1 FROM tracks WHERE deployment_id=? AND fish_name=?)""",
+            (name, deployment, old, deployment, old, deployment, old, deployment, name))
 
 
 @contextmanager
