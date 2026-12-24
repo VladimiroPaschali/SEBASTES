@@ -1817,7 +1817,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
             elif QFile(self.dataPath +  self.deployment+'.db').exists():# legacy database
                 # rename file to current db naming convention with the project 
-                QFile().rename(self.dataPath +  self.deployment+'.db', self.dataPath + self.activeProject+'_' + self.deployment+'.db')
+                #  QFile.rename would copy a file that is in use, and leave an empty one with the new name that hides the old
+                try:
+                    os.rename(self.dataPath + self.deployment+'.db', self.dataPath + self.activeProject+'_' + self.deployment+'.db')
+                except OSError:
+                    QMessageBox.warning(self, "ERROR", "Can't rename "+self.dataPath+self.deployment+".db. Close the program "+
+                        "that has it open and load the deployment again.")
+                    return False
                 #  try to open the database
                 try:
                     self.dataDB = dbConnection.dbConnection(self.dataPath + self.activeProject+'_' + self.deployment+'.db', '', '',label='dataDB', driver="QSQLITE")
