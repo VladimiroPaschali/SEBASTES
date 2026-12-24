@@ -111,6 +111,12 @@ class TargetLinkTests(unittest.TestCase):
         self.window.reloadData(annotationsOnly=True)
         self.assertEqual(self.rows('SELECT line_label FROM lines'), [('length',)])
         self.assertEqual(self.rows('SELECT target_number FROM targets'), [(1,)])
+        # a line without ends is not one whose ends are the same point
+        execute(self.db, "INSERT INTO lines(project,deployment_id,frame_number,target_number,line_label) VALUES(?,?,0,1,'width')",
+                (self.window.activeProject, self.dep))
+        with patch.object(self.window, 'showError'):
+            self.window.reloadData(annotationsOnly=True)
+        self.assertEqual(self.rows('SELECT line_label FROM lines'), [('length',), ('width',)])
 
     def test_a_click_without_a_drag_saves_no_line(self):
         window = self.window
@@ -136,10 +142,8 @@ class TargetLinkTests(unittest.TestCase):
         window.leftImageFrames = [0, 1, 2]
         with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
             window.goToIndex(1)
-        targetlinks.set_parent(self.db, self.dep, (2, 1), (None, None))
         self.click()
-        self.assertEqual(self.rows(links)[1], (1, 0, 1))
-        targetlinks.set_parent(self.db, self.dep, (2, 1), (1, 1))
+        self.assertEqual([row[:2] for row in self.rows(links)], [(0, None), (1, 0), (2, 1)])
         self.undoKey()
         self.assertEqual(self.rows(links), before)
         self.assertEqual(window.linkData, [0, 1])
@@ -157,7 +161,8 @@ class TargetLinkTests(unittest.TestCase):
         window.linkBtn.setEnabled(True)
         window.linkBtn.trigger()
         window.leftImageFrames = [0, 1]
-        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+        # the lines of add_fish have no ends to draw
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'), patch.object(window, 'reloadData'):
             window.goToIndex(1)
         for shift in (False, True):
             self.click(shift=shift, x=150)

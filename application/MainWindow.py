@@ -4509,17 +4509,17 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                         else:# this is a measurement line associated with a target
                             col=self.guiSettings['TargetLineColor']
         #                print(query.value(2).toString())
-                        if (LX1, LY1)==(LX2, LY2) or (RX1, RY1)==(RX2, RY2):# saved by older versions
+                        left=[QPointF(float(LX1), float(LY1)), QPointF(float(LX2), float(LY2))]
+                        right=[QPointF(float(RX1), float(RY1)), QPointF(float(RX2), float(RY2))]
+                        if left[0]==left[1] or right[0]==right[1]:# saved by older versions
                             QMessageBox.warning(self, "ERROR", "Target "+target_number+" has a "+str(line_label)+" line that starts and ends at the same point, which is an Error.  The line will be deleted.")
                             badLines.append((int(target_number), line_label))
                             continue
-                        stPoint=QPointF(float(LX1), float(LY1))
-                        endPoint=QPointF(float(LX2), float(LY2))
+                        stPoint, endPoint=left
                         lineObjsL=self.gvLeft.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'], thickness=self.guiSettings['MeasureLineWidth'],  color=col)
                         self.lineMarks.update({lineObjsL:[int(target_number),  self.gvLeft, line_label]})
                         # right image
-                        stPoint=QPointF(float(RX1), float(RY1))
-                        endPoint=QPointF(float(RX2), float(RY2))
+                        stPoint, endPoint=right
                         lineObjs=self.gvRight.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'], thickness=self.guiSettings['MeasureLineWidth'], color=col)
                         self.lineMarks.update({lineObjs:[int(target_number),  self.gvRight, line_label]})
 
