@@ -252,6 +252,15 @@ In mono mode clicks are not guided. Without a calibration they are not guided ei
 
 While a deployment is open, SEBASTES keeps a `<user>.lck` file in its `data/` folder and deletes it on exit. The file does not currently stop a second user from opening the same deployment, so avoid annotating it from two computers at once.
 
+## Fish tracks
+
+To follow single fish through a video (when each one enters and leaves the view), draw its box on the left image at a few frames; in between, the box is interpolated. Open the list with **Annotate > Fish Tracks**; the boxes are shown on the left image while it is open.
+
+- **Draw**: press **T** (it ends Record), pick a species button or none, and drag a box around a fish. Move some frames on and click where it is now, or drag the box or a corner.
+- **Close a fish**: press **E** at the frame where it leaves. **B** goes back to where it entered, **X** deletes the keyframe of this frame, **Ctrl+Z** undoes. **F1** lists all the keys.
+- **Import**: **… > Import from fish-track-gt…** reads its `.json` files.
+- **At closing**, a deployment with tracks also gets `*_fish.csv` (one row per fish) and `*_keyframes.csv` (one row per box).
+
 ## Results
 
 Results are written to `<deployment>/data/<project>_<deployment>.db`, a SQLite database. When you close SEBASTES or load another deployment, every table is also exported to CSV in the same folder:
