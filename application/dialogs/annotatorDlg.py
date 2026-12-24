@@ -11,13 +11,14 @@ class AnnotatorDlg(QDialog, ui_AnnotatorDlg.Ui_annotatorDlg):
         self.okBtn.setDefault(True)
         self.annotator='UNID'
         self.okBtn.clicked.connect(self.getAnnotator)
-        self.cancelBtn.clicked.connect(self.close)
+        self.cancelBtn.clicked.connect(self.reject)
 
     @Slot()
     def getAnnotator(self):
         # check to see if somethig was entered
-        self.annotator=self.annotatorEdit.text()
-        if self.annotator in (None, ''):
+        annotator=self.annotatorEdit.text().strip()
+        if not annotator:
             QMessageBox.warning(self, "ERROR", "Ya didn't give me initials!")
             return
-        self.close()
+        self.annotator=annotator
+        self.accept()

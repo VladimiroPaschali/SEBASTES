@@ -8,10 +8,12 @@ from uuid import uuid4
 import test_project_setup as setup
 from dbConnection import dbConnection
 from PySide6.QtCore import SIGNAL, QSettings, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox, QPushButton
+from PySide6.QtWidgets import QColorDialog, QDialog, QFileDialog, QMessageBox, QPushButton
 from dialogs import (annotatorDlg, directeditDBdlg, editspeciesdlg, guisettingdlg, insertmtddlg, insertspcdlg,
-                     makeseldlg, newprojectdlg, selectprojectdlg, selexportcompdlg)
+                     makeseldlg, newprojectdlg, profilesetupdlg, selectprojectdlg, selexportcompdlg,
+                     setactivecompdlg)
 
 
 GUI = dict(MeasureLineWidth=1, MeasureLineTailLength=20, TargetLineColor=(0, 0, 0), SceneColor=(0, 0, 0), BoxLineThickness=1,
@@ -108,6 +110,71 @@ class EditSpeciesTests(DialogCase):
         dialog.nextBtn.click()
         dialog.changeBtn.click()
         self.assertEqual(species(), ['Other', "a'b", "a'b"])
+
+
+class SettingsTests(DialogCase):
+    def test_settings_take_apostrophes_and_refuse_duplicates_and_bad_sort_orders(self):
+        for name in ('activeProfile', 'metadataGroup', 'speciesCollection'):
+            setattr(self.parent, name, None)
+        dialog = profilesetupdlg.ProfileSetupDlg(self.parent)
+        for button in (dialog.speciesEditBtn, dialog.speciesDeleteBtn, dialog.metadataEditBtn, dialog.metadataDeleteBtn):
+            button.setEnabled(True)
+            button.parentWidget().setEnabled(True)
+            button.click()
+        self.assertEqual(self.fixture.warning.call_count, 0)
+
+        entries = []
+
+        def enter(species):
+            name, order = entries.pop(0)
+            species.speciesEdit.setText(name)
+            species.sortEdit.setText(order)
+            with patch.object(QColorDialog, 'getColor', return_value=QColor()):
+                species.setColorBtn.click()
+            species.saveBtn.click()
+            return species.result()
+
+        dialog.newSpcCollectionBtn.click()
+        dialog.speciesFrame.setEnabled(True)
+        dialog.spcCollectionNameEdit.setText("Diver's")
+        with patch.object(insertspcdlg.InsertSpcDlg, 'exec_', enter):
+            for entry in (("l'Oro", '2'), ("l'Oro", ''), ('Other', 'first')):
+                entries.append(entry)
+                dialog.speciesInsertBtn.click()
+            self.assertEqual(self.rows('SELECT species_group, button_color, sort_order FROM SPECIES_SETUP'),
+                             [["l'Oro", '255,0,0', '2']])
+            self.assertEqual(self.fixture.warning.call_count, 2)
+            dialog.speciesView.selectRow(0)
+            entries.append(("l'Oro", ''))
+            dialog.speciesEditBtn.click()
+            self.assertEqual(self.rows('SELECT sort_order FROM SPECIES_SETUP'), [[None]])
+            dialog.newSpcCollectionBtn.click()
+            dialog.spcCollectionNameEdit.setText("Diver's")
+            dialog.speciesInsertBtn.click()
+        self.assertEqual(len(self.rows('SELECT * FROM SPECIES_COLLECTIONS')), 1)
+
+        self.parent.db = self.parent.appDB.db
+        actives = setactivecompdlg.SetActiveCompDlg('species', self.parent)
+        actives.addBtn.click()
+        actives.remBtn.click()
+        self.run_sql("UPDATE SPECIES_COLLECTIONS SET active='Yes'")
+        actives.refreshViews()
+        actives.activeView.selectRow(0)
+        actives.remBtn.click()
+        self.assertEqual(self.rows('SELECT active FROM SPECIES_COLLECTIONS'), [['No']])
+
+    def test_cancelled_or_blank_annotator_keeps_the_name_in_use(self):
+        for leave in ('cancelBtn', None, 'okBtn'):
+            dialog = annotatorDlg.AnnotatorDlg(self.parent)
+            dialog.annotator = 'AB'
+            dialog.annotatorEdit.setText('   ')
+            dialog.show()
+            if leave:
+                getattr(dialog, leave).click()
+            else:
+                press(dialog, Qt.Key_Escape)
+            self.assertEqual((dialog.annotator, dialog.isVisible()), ('AB', leave == 'okBtn'))
+            dialog.hide()
 
 
 class EditDatabaseTests(DialogCase):

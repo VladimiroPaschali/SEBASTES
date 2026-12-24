@@ -6,7 +6,7 @@ from PySide6 import QtSql
 from dialogs.ui import  ui_ProfileSetupDlg
 from dialogs import makeseldlg, frameextracthelpdlg,  timestampextracthelpdlg, subsamplemaskhelpdlg, insertspcdlg, insertmtddlg
 import sys, traceback
-from dbConnection import sqlQuote
+from dbConnection import sqlQuote, execute
 
 class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def __init__(self, parent=None):
@@ -167,6 +167,10 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
     def viewAction(self):
         try:
             sender=self.sender()
+            for view, buttons in ((self.speciesView, (self.speciesEditBtn, self.speciesDeleteBtn)),
+                    (self.metadataView, (self.metadataEditBtn, self.metadataDeleteBtn))):
+                if sender in buttons and not view.currentIndex().isValid():
+                    return
             if sender==self.speciesDeleteBtn:
                 selObj=self.speciesView.currentIndex()
                 index= self.speciesModel.index(selObj.row(), 0, QModelIndex())
@@ -176,7 +180,7 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                 if reply==QMessageBox.No:
                     return
                 # delete
-                self.appDB.dbExec("DELETE FROM SPECIES_SETUP WHERE species_group='"+species+"' AND species_collection='"+self.speciesCollection+"'")
+                execute(self.appDB.db, "DELETE FROM SPECIES_SETUP WHERE species_group=? AND species_collection=?", [species, self.speciesCollection])
                 self.loadSpecies()
             elif sender==self.speciesEditBtn:
                 selObj=self.speciesView.currentIndex()
@@ -193,19 +197,14 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                 cols=col.split(",")
                 dlg.col=QColor(int(cols[0]), int(cols[1]), int(cols[2]))
                 dlg.btnColLabel.setStyleSheet("QLabel { background-color : rgb("+col+");}")
-                dlg.sortEdit.setText(str(self.speciesModel.data(index4, Qt.DisplayRole)))
+                order=self.speciesModel.data(index4, Qt.DisplayRole)
+                dlg.sortEdit.setText('' if order is None else str(order))
                 
                 if dlg.exec_():
-                    desc=dlg.descEdit.toPlainText()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
                     col=dlg.col
-                    sortOrder=dlg.sortEdit.text()
-                    if sortOrder=='':
-                        sortOrder='NULL'
                     # update
-                    self.appDB.dbExec("UPDATE SPECIES_SETUP set description='"+desc+"',  button_color='"+str(col.getRgb()[0])+","+
-                    str(col.getRgb()[1])+","+str(col.getRgb()[2])+"', sort_order="+sortOrder+"  WHERE species_group='"+species+"' AND species_collection='"+self.speciesCollection+"'") 
+                    execute(self.appDB.db, "UPDATE SPECIES_SETUP SET description=?, button_color=?, sort_order=? WHERE species_group=? AND species_collection=?",
+                        [dlg.descEdit.toPlainText(), '%d,%d,%d' % col.getRgb()[0:3], dlg.sortOrder(), species, self.speciesCollection])
                 self.loadSpecies()
             elif sender==self.speciesInsertBtn:
                 if self.speciesCollection==None:
@@ -214,26 +213,22 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                         QMessageBox.warning(self, "ERROR", "Need to enter a species colection name first!")
                         self.speciesCollection=None
                         return
-                    desc=self.spcCollectionDescEdit.toPlainText()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
+                    if execute(self.appDB.db, "SELECT 1 FROM SPECIES_COLLECTIONS WHERE species_collection=?", [self.speciesCollection]).next():
+                        QMessageBox.warning(self, "ERROR", 'There is a species collection called '+self.speciesCollection+' already!')
+                        self.speciesCollection=None
+                        return
                     # put it in the db
-                    self.appDB.dbExec("INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES ('"+
-                    self.speciesCollection+"','"+desc+"')")
+                    execute(self.appDB.db, "INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES (?, ?)",
+                        [self.speciesCollection, self.spcCollectionDescEdit.toPlainText()])
                 dlg=insertspcdlg.InsertSpcDlg(self)
+                query=execute(self.appDB.db, "SELECT species_group FROM SPECIES_SETUP WHERE species_collection=?", [self.speciesCollection])
+                while query.next():
+                    dlg.taken.append(query.value(0))
                 if dlg.exec_():
-                    species=dlg.speciesEdit.text()
-                    desc=dlg.descEdit.toPlainText()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
                     col=dlg.col
-                    sortOrder=dlg.sortEdit.text()
-                    if sortOrder=='':
-                        sortOrder='NULL'
                     # insert
-                    self.appDB.dbExec("INSERT INTO SPECIES_SETUP (species_collection, species_group, description, button_color, sort_order) VALUES ('"+
-                    self.speciesCollection+"','"+species+"', '"+desc+"', '"+str(col.getRgb()[0])+","+
-                    str(col.getRgb()[1])+","+str(col.getRgb()[2])+"',"+sortOrder+")")
+                    execute(self.appDB.db, "INSERT INTO SPECIES_SETUP (species_collection, species_group, description, button_color, sort_order) VALUES (?, ?, ?, ?, ?)",
+                        [self.speciesCollection, dlg.speciesEdit.text(), dlg.descEdit.toPlainText(), '%d,%d,%d' % col.getRgb()[0:3], dlg.sortOrder()])
                 self.loadSpecies()
             elif sender == self.metadataInsertBtn:
                 if self.metadataGroup==None:
@@ -242,18 +237,20 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                         QMessageBox.warning(self, "ERROR", "Need to enter a metadata group name first!")
                         self.metadataGroup=None
                         return
-                    desc=self.metadataGroupDescEdit.toPlainText()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
+                    if execute(self.appDB.db, "SELECT 1 FROM METADATA_GROUPS WHERE metadata_group=?", [self.metadataGroup]).next():
+                        QMessageBox.warning(self, "ERROR", 'There is a metadata group called '+self.metadataGroup+' already!')
+                        self.metadataGroup=None
+                        return
                     # put it in the db
-                    self.appDB.dbExec("INSERT INTO METADATA_GROUPS (metadata_group, description) VALUES ('"+
-                    self.metadataGroup+"','"+desc+"')")
+                    execute(self.appDB.db, "INSERT INTO METADATA_GROUPS (metadata_group, description) VALUES (?, ?)",
+                        [self.metadataGroup, self.metadataGroupDescEdit.toPlainText()])
                         
                 dlg=insertmtddlg.InsertMtdDlg(self)
-                query=self.appDB.dbQuery("SELECT sort_order FROM FRAME_METADATA_SETUP WHERE metadata_group='"+self.metadataGroup+"'")
+                query=self.appDB.dbQuery("SELECT sort_order FROM FRAME_METADATA_SETUP WHERE metadata_group='"+sqlQuote(self.metadataGroup)+"'")
                 out_of_sorts=[]
                 for sort_val, in query:
-                    out_of_sorts.append(int(sort_val))
+                    if sort_val:# imported groups can have none
+                        out_of_sorts.append(int(sort_val))
                 if len(out_of_sorts)>0:
                     val=int(max(out_of_sorts))+1
                 else:
@@ -262,15 +259,8 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                 dlg.out_of_sorts=out_of_sorts
                 if dlg.exec_():
                     metadata_var=dlg.metadataEdit.text()
-                    desc=dlg.descEdit.toPlainText()
-                    mtd_type=dlg.metadataTypeEdit.text()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
-                    mtd_gui=dlg.categoryBox.currentText()
-                    sort_order=str(dlg.orderSpinBox.value())
-                    sql=("INSERT INTO FRAME_METADATA_SETUP (metadata_group, metadata_tag, metadata_type, metadata_gui_element, description, sort_order) VALUES ('"+self.metadataGroup+
-                    "','"+metadata_var+"', '"+mtd_type+"','"+mtd_gui+"','"+desc+"',"+sort_order+")")
-                    self.appDB.dbExec(sql)
+                    execute(self.appDB.db, "INSERT INTO FRAME_METADATA_SETUP (metadata_group, metadata_tag, metadata_type, metadata_gui_element, description, sort_order) VALUES (?, ?, ?, ?, ?, ?)",
+                        [self.metadataGroup, metadata_var, dlg.metadataTypeEdit.text(), dlg.categoryBox.currentText(), dlg.descEdit.toPlainText(), dlg.orderSpinBox.value()])
                 self.loadMetadata()
                 
             elif sender == self.metadataEditBtn:
@@ -286,32 +276,23 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                 dlg.metadataTypeEdit.setText(self.metadataModel.data(index2, Qt.DisplayRole))
                 dlg.categoryBox.setCurrentIndex(dlg.categoryBox.findText(self.metadataModel.data(index3, Qt.DisplayRole), Qt.MatchExactly))
                 dlg.descEdit.setText(self.metadataModel.data(index4, Qt.DisplayRole))
-                dlg.orderSpinBox.setValue(int(self.metadataModel.data(index5, Qt.DisplayRole)))
+                dlg.orderSpinBox.setValue(int(self.metadataModel.data(index5, Qt.DisplayRole) or 0))
                 dlg.metadataEdit.setEnabled(False)
                 if dlg.exec_():
-                    desc=dlg.descEdit.toPlainText()
-                    if "'" in desc:
-                        desc = desc.replace("'", "''")
-                    sort_order=str(dlg.orderSpinBox.value())
-                    mtd_type=dlg.metadataTypeEdit.text()
-                    mtd_gui=dlg.categoryBox.currentText()
-                    sql=("UPDATE FRAME_METADATA_SETUP SET description='"+desc+"', metadata_type='"+mtd_type+"', metadata_gui_element='"+mtd_gui+
-                    "', sort_order="+sort_order+" WHERE metadata_group='"+self.metadataGroup+"' AND metadata_tag='"+metadata_var+"'")
-                    self.appDB.dbExec(sql)
+                    execute(self.appDB.db, "UPDATE FRAME_METADATA_SETUP SET description=?, metadata_type=?, metadata_gui_element=?, sort_order=? WHERE metadata_group=? AND metadata_tag=?",
+                        [dlg.descEdit.toPlainText(), dlg.metadataTypeEdit.text(), dlg.categoryBox.currentText(), dlg.orderSpinBox.value(), self.metadataGroup, metadata_var])
                 self.loadMetadata()
             elif sender == self.metadataDeleteBtn:
 
                 selObj=self.metadataView.currentIndex()
                 index1= self.metadataModel.index(selObj.row(), 0, QModelIndex())
                 metadata_var=self.metadataModel.data(index1, Qt.DisplayRole)
-                sql=("DELETE FROM FRAME_METADATA_SETUP WHERE metadata_group='"+self.metadataGroup+
-                    "' AND metadata_tag='"+metadata_var+"'")
                 # give warning
                 reply=QMessageBox.warning(self, "ERROR", "If you delete this metadata record, it will not appear in sebasstes in the future!",  QMessageBox.Yes, QMessageBox.No)
                 if reply==QMessageBox.No:
                     return
                 # delete
-                self.appDB.dbExec(sql)
+                execute(self.appDB.db, "DELETE FROM FRAME_METADATA_SETUP WHERE metadata_group=? AND metadata_tag=?", [self.metadataGroup, metadata_var])
                 self.loadMetadata()
         except:
             self.showError()
@@ -435,13 +416,13 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
             self.speciesView.reset()
             return
         # get description will ya
-        query=self.appDB.dbQuery("SELECT description FROM SPECIES_COLLECTIONS WHERE species_collection='"+self.speciesCollection+"'")
+        query=self.appDB.dbQuery("SELECT description FROM SPECIES_COLLECTIONS WHERE species_collection='"+sqlQuote(self.speciesCollection)+"'")
         desc, =query.first()
         self.spcCollectionNameEdit.setText(self.speciesCollection)
         self.spcCollectionNameEdit.setEnabled(False)# can't change the name
         self.spcCollectionDescEdit.setText(desc)
         self.speciesModel.setQuery("SELECT species_group, description, button_color, sort_order FROM SPECIES_SETUP WHERE species_collection='"+
-        self.speciesCollection+"'", self.appDB.db)
+        sqlQuote(self.speciesCollection)+"'", self.appDB.db)
         self.speciesView.reset()
     
     def loadMetadata(self):
@@ -452,13 +433,13 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
             self.metadataView.reset()
             return
         # get description will ya
-        query=self.appDB.dbQuery("SELECT description FROM METADATA_GROUPS WHERE metadata_group='"+self.metadataGroup+"'")
+        query=self.appDB.dbQuery("SELECT description FROM METADATA_GROUPS WHERE metadata_group='"+sqlQuote(self.metadataGroup)+"'")
         desc, =query.first()
         self.metadataGroupEdit.setText(self.metadataGroup)
         self.metadataGroupEdit.setEnabled(False)# can't change the name
         self.metadataGroupDescEdit.setText(desc)
         self.metadataModel.setQuery("SELECT metadata_tag, metadata_type, metadata_gui_element,  description, sort_order FROM FRAME_METADATA_SETUP WHERE metadata_group='"+
-        self.metadataGroup+"' ORDER BY sort_order", self.appDB.db)
+        sqlQuote(self.metadataGroup)+"' ORDER BY sort_order", self.appDB.db)
         self.metadataView.reset()
 
                 
@@ -472,24 +453,20 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         # save descriptions from species and metadata
         if self.speciesCollection!=None:
             desc=self.spcCollectionDescEdit.toPlainText()
-            if "'" in desc:
-                desc = desc.replace("'", "''")
             query=self.appDB.dbQuery("SELECT species_collection FROM SPECIES_COLLECTIONS")
             val, =query.first()
             if val=='':
-                self.appDB.dbExec("INSERT INTO SPECIES_COLLECTIONS (species_collection, description)  VALUES('"+self.speciesCollection+"','"+desc+"')")
+                execute(self.appDB.db, "INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES (?, ?)", [self.speciesCollection, desc])
             else:
-                self.appDB.dbExec("UPDATE SPECIES_COLLECTIONS SET description='"+desc+"' WHERE species_collection='"+self.speciesCollection+"'")
+                execute(self.appDB.db, "UPDATE SPECIES_COLLECTIONS SET description=? WHERE species_collection=?", [desc, self.speciesCollection])
         if self.metadataGroup!=None:
             desc=self.metadataGroupDescEdit.toPlainText()
-            if "'" in desc:
-                desc = desc.replace("'", "''")
             query=self.appDB.dbQuery("SELECT metadata_group FROM METADATA_GROUPS")
             val, =query.first()
             if val=='':
-                self.appDB.dbExec("INSERT INTO METADATA_GROUPS (metadata_group, description)  VALUES('"+self.metadataGroup+"','"+desc+"')")
+                execute(self.appDB.db, "INSERT INTO METADATA_GROUPS (metadata_group, description) VALUES (?, ?)", [self.metadataGroup, desc])
             else:
-                self.appDB.dbExec("UPDATE METADATA_GROUPS SET description='"+desc+"' WHERE metadata_group='"+self.metadataGroup+"'")
+                execute(self.appDB.db, "UPDATE METADATA_GROUPS SET description=? WHERE metadata_group=?", [desc, self.metadataGroup])
         self.appDB.commit()
         self.commited=True
         

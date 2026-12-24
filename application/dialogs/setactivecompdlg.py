@@ -4,6 +4,7 @@ from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from PySide6 import QtSql
 from dialogs.ui import  ui_AssignActivesDlg
+from dbConnection import execute
 
 class SetActiveCompDlg(QDialog, ui_AssignActivesDlg.Ui_assignActivesDlg):
     
@@ -79,33 +80,20 @@ class SetActiveCompDlg(QDialog, ui_AssignActivesDlg.Ui_assignActivesDlg):
 
         
     def activate(self):
-        selObj=self.inactiveView.currentIndex()
-        index1= self.inactiveModel.index(selObj.row(), 0, QModelIndex())
-        obj=self.inactiveModel.data(index1, Qt.DisplayRole)
-        if self.thing=='project':
-            QtSql.QSqlQuery("UPDATE PROJECTS SET active='Yes' WHERE project='"+obj+"'",self.db)
-        elif self.thing=='profile':
-            QtSql.QSqlQuery("UPDATE PROFILES SET active='Yes' WHERE profile='"+obj+"'",self.db)
-        elif self.thing=='species':
-            QtSql.QSqlQuery("UPDATE SPECIES_COLLECTIONS SET active='Yes' WHERE species_collection='"+obj+"'",self.db)
-        elif self.thing=='metadata':
-            QtSql.QSqlQuery("UPDATE METADATA_GROUPS SET active='Yes' WHERE metadata_group='"+obj+"'",self.db)
-        self.refreshViews()
-        
+        self.setActive(self.inactiveView, 'Yes')
+
     def deactivate(self):
-        selObj=self.activeView.currentIndex()
-        index1= self.activeModel.index(selObj.row(), 0, QModelIndex())
-        obj=self.activeModel.data(index1, Qt.DisplayRole)
-        if self.thing=='project':
-            QtSql.QSqlQuery("UPDATE PROJECTS SET active='No' WHERE project='"+obj+"'",self.db)
-        elif self.thing=='profile':
-            QtSql.QSqlQuery("UPDATE PROFILES SET active='No' WHERE profile='"+obj+"'",self.db)
-        elif self.thing=='species':
-            QtSql.QSqlQuery("UPDATE SPECIES_COLLECTIONS SET active='No' WHERE species_collection='"+obj+"'",self.db)
-        elif self.thing=='metadata':
-            QtSql.QSqlQuery("UPDATE METADATA_GROUPS SET active='No' WHERE metadata_group='"+obj+"'",self.db)
+        self.setActive(self.activeView, 'No')
+
+    def setActive(self, view, active):
+        index=view.currentIndex()
+        if not index.isValid():
+            return
+        obj=index.sibling(index.row(), 0).data()
+        table, column={'project': ('PROJECTS', 'project'), 'profile': ('PROFILES', 'profile'),
+            'species': ('SPECIES_COLLECTIONS', 'species_collection'), 'metadata': ('METADATA_GROUPS', 'metadata_group')}[self.thing]
+        execute(self.db, "UPDATE "+table+" SET active=? WHERE "+column+"=?", [active, obj])
         self.refreshViews()
-            
 
     def closeEvent(self,  event):
         event.accept()

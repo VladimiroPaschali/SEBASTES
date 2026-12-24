@@ -12,13 +12,17 @@ class InsertSpcDlg(QDialog, ui_InsertSpcDlg.Ui_insertSpcDlg):
         self.saveBtn.clicked.connect(self.save)
         self.cancelBtn.clicked.connect(self.cancel)
         self.setColorBtn.clicked.connect(self.getColor)
+        self.taken=[]# species that the collection has already
         self.label_4.setToolTip('This value indicated the order in which species buttons will appear (max 30). Can be left blank.')
         self.col=QColor(255, 0, 0)
         self.btnColLabel.setStyleSheet("QLabel { background-color : rgb("+str(self.col.getRgb()[0])+","+str(self.col.getRgb()[1])+","+str(self.col.getRgb()[2])+");}")
         
     @Slot()
     def getColor(self):
-        self.col=QColorDialog().getColor(self.col,  self)
+        color=QColorDialog().getColor(self.col,  self)
+        if not color.isValid():# cancelled
+            return
+        self.col=color
         self.btnColLabel.setStyleSheet("QLabel { background-color : rgb("+str(self.col.getRgb()[0])+","+str(self.col.getRgb()[1])+","+str(self.col.getRgb()[2])+");}")
         
     @Slot()
@@ -30,4 +34,16 @@ class InsertSpcDlg(QDialog, ui_InsertSpcDlg.Ui_insertSpcDlg):
         if self.speciesEdit.text()=='':
             QMessageBox.warning(self, "ERROR", "No species entered!")
             return
+        if self.speciesEdit.text() in self.taken:
+            QMessageBox.warning(self, "ERROR", 'This collection has a species called '+self.speciesEdit.text()+' already!')
+            return
+        try:
+            self.sortOrder()
+        except ValueError:
+            QMessageBox.warning(self, "ERROR", 'Sort order must be a whole number or left empty.')
+            return
         self.accept()
+
+    def sortOrder(self):
+        order=self.sortEdit.text().strip()
+        return int(order) if order else None
