@@ -11,6 +11,7 @@ import test_annotation_undo as fixture
 import targetlinks
 from dbConnection import execute
 from PySide6.QtCore import QPointF, Qt
+from dialogs.dataviewdlg import DataViewDlg
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 from measurementsdock import FRAME, NAME, SPECIES
@@ -194,6 +195,23 @@ class TargetLinkTests(unittest.TestCase):
         self.dock.table.item(1, NAME).setText('Tom')
         self.assertEqual(self.rows('SELECT name FROM lines'), [('Tom',), ('Tom',)])
         self.assertEqual([index.row() for index in self.dock.table.selectionModel().selectedRows()], [1])
+
+    def test_data_view_picks_frame_zero_and_shows_a_new_species_at_once(self):
+        window = self.window
+        self.click()
+        dialog = DataViewDlg(window)
+        picked, edits = [], []
+        dialog.selectionEvent.connect(lambda frame, target: picked.append((frame, target)))
+        dialog.speciesEdited.connect(lambda: edits.append(True))
+        dialog.targetTable.selectRow(0)
+        self.assertEqual(picked, [(0, 1)])
+        with patch('dialogs.dataviewdlg.speciesgroupdlg.SpeciesGroupDlg') as chooser:
+            chooser.return_value.listWidget.currentItem.return_value.text.return_value = 'Salpa'
+            dialog.editSpecies()
+        self.assertEqual(edits, [True])
+        self.assertEqual(self.rows('SELECT species_group FROM targets'), [('Salpa',)])
+        dialog.targetModel.clear()
+        dialog.deleteLater()
 
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:

@@ -1658,6 +1658,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 box.setChecked(False)
             for box in self.metadataLineEdits:
                 box.setText('')
+            self.closeDataWindow()
             self.dataDB.dbClose()
             self.writeDatatoCSV()
             self.dataDB=None
@@ -1666,6 +1667,16 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # must clear out everything
         self.activeProfile=None
 
+    def closeDataWindow(self):
+        if self.datadlg is None:
+            return
+        self.datadlg.hide()
+        # its tables read the database that is about to be closed
+        for model in (self.datadlg.frameModel, self.datadlg.metadataModel, self.datadlg.targetModel):
+            model.clear()
+        self.datadlg.deleteLater()
+        self.datadlg=None
+
     def unloadDeployment(self):
         '''
         unloadDeployment leaves SEBASTES as at start-up when a deployment could not be loaded, so
@@ -1673,6 +1684,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         self.stopPlay()
         self.clearMeasureChip()
+        self.closeDataWindow()
         if self.dataDB is not None:
             self.dataDB.dbClose()
             self.dataDB=None
@@ -2009,6 +2021,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             #position = self.appSettings.value('datawinposition', QPoint(10,10))
             #self.datadlg.move(position)
             self.datadlg.selectionEvent.connect(self.changeSelectionFromTable)
+            self.datadlg.speciesEdited.connect(self.__changeImage)
+            self.datadlg.speciesEdited.connect(self.measurementsDock.refresh)
+            self.datadlg.setVisible(self.showDataCheck.isChecked())
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
             # load in stereo calibration
@@ -4749,7 +4764,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             else:
                 self.appSettings.setValue('zoomwinposition', self.closeup.pos())
                 self.closeup.hide()
-        elif self.sender()==self.showDataCheck:
+        elif self.sender()==self.showDataCheck and self.datadlg is not None:
             if self.showDataCheck.isChecked():
                 position = self.appSettings.value('datawinposition', QPoint(10,10))
                 #self.datadlg.move(position)

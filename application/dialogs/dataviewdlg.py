@@ -13,6 +13,7 @@ from dbConnection import sqlQuote
 class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
     selectionEvent = Signal(int, int)
     keyPress = Signal(object, object)
+    speciesEdited = Signal()
     
     def __init__(self, parent=None):
         super(DataViewDlg, self).__init__(parent)
@@ -102,6 +103,7 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
         if dlg.exec_():
             QtSql.QSqlQuery("UPDATE targets SET species_group='"+sqlQuote(dlg.listWidget.currentItem().text())+
             "' WHERE frame_number="+str(frame_number)+" AND target_number="+str(target_number)+ " AND deployment_id='"+sqlQuote(self.deployment)+"'" , self.db)
+            self.speciesEdited.emit()
         self.refreshView(False)
         
     def keyPressEvent(self, ev):
@@ -125,10 +127,10 @@ class DataViewDlg(QDialog, ui_DataviewDlg.Ui_dataviewDlg):
         else:
             selObj=self.metadataTable.currentIndex()
             index= self.metadataModel.index(selObj.row(), 0, QModelIndex())
-            frame_number=int(self.metadataModel.data(index, Qt.DisplayRole))
+            frame_number=self.metadataModel.data(index, Qt.DisplayRole)
             target_number=None
-        if frame_number>0:
-            self.selectionEvent.emit(frame_number,  target_number)
+        if frame_number is not None:
+            self.selectionEvent.emit(int(frame_number),  target_number)
             
     def setSelectedRowFromData(self, frame, target):
         for i in range(self.targetModel.rowCount()):

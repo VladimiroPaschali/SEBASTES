@@ -11,6 +11,7 @@ from PySide6.QtCore import QDir, QRect
 
 import test_annotation_undo as annotation_fixture
 import test_project_setup as setup
+from dialogs.dataviewdlg import DataViewDlg
 
 
 class DeploymentOpenTests(unittest.TestCase):
@@ -46,6 +47,16 @@ class DeploymentOpenTests(unittest.TestCase):
     def rows(self, sql):
         with closing(sqlite3.connect(self.file)) as conn:
             return conn.execute(sql).fetchall()
+
+    def test_data_window_closes_with_its_deployment(self):
+        window = self.window
+        self.assertTrue(self.open())
+        # setupDeployment, stubbed here, makes the Data window
+        window.datadlg = dialog = DataViewDlg(window)
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'writeDatatoCSV'):
+            window.closeDeployment()
+        self.assertIsNone(window.datadlg)
+        self.assertEqual(dialog.targetModel.rowCount(), 0)
 
     def test_legacy_database_in_use_is_neither_renamed_nor_replaced(self):
         os.mkdir(self.window.dataPath)
