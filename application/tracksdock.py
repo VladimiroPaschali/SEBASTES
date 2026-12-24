@@ -255,6 +255,16 @@ class TracksDock(QDockWidget):
         self.keyActions.append(action)
         return action
 
+    def reload(self):
+        '''
+        reload follows the names that were changed outside the panel.
+        '''
+        #  window.dataDB is None while a deployment that failed to open is being put away
+        if self.store and self.window.dataDB and self.store.reloadNames():
+            self.refresh()
+            self.overlay.update()
+            self.showHint()
+
     def csvTables(self):
         return self.store.csvTables() if self.store else []
 

@@ -129,6 +129,21 @@ class TrackStore:
         while query.next():
             self.tracks[query.value(0)].keyframes[query.value(1)] = tuple(float(query.value(i)) for i in range(2, 6))
 
+    def reloadNames(self):
+        '''
+        reloadNames reads the names again, without the keyframes, and says whether one has changed.
+        '''
+        if not self.tracks:
+            return False
+        query = execute(self.db, 'SELECT track_id, fish_name FROM tracks WHERE deployment_id=?', (self.deployment,))
+        changed = False
+        while query.next():
+            track = self.tracks.get(query.value(0))
+            if track and track.name != query.value(1):
+                track.name = query.value(1)
+                changed = True
+        return changed
+
     #  queries
 
     def visible(self, frame):
