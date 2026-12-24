@@ -272,6 +272,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measurementsDock.goToTarget.connect(self.showMeasurement)
         self.measurementsDock.linkRequested.connect(self.linkFromTable)
         self.measurementsDock.fishRenamed.connect(self.refreshObservationLabels)
+        self.measurementsDock.fishRenamed.connect(self.renameMeasureChip)
         self.measurementsDock.deleteRequested.connect(self.deleteMeasurements)
         self.measurementsDock.table.passKey.connect(lambda event: self.__keyPressEvent(self.measurementsDock.table, event))
         self.recordBtn.toggled.connect(self.measurementsDock.setDeletionEnabled)
@@ -1198,12 +1199,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.measureChip.setText('')
         self.chipLine=None
 
-    def renameMeasureChip(self, fish):
+    def renameMeasureChip(self):
         if self.chipLine is None:
             return
         observation, values=self.chipLine
-        if observation in targetlinks.members(self.dataDB.db, self.deployment, fish):
-            name=targetlinks.fish_name(self.dataDB.db, self.deployment, fish)
+        name=targetlinks.fish_name(self.dataDB.db, self.deployment, observation)
+        if name:
             self.showMeasureChip(name, *values)
             self.chipLine=(observation, values)
 
@@ -4246,7 +4247,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.refreshView()
         self.pickLinkTarget(frame, target)
         self.refreshObservationLabels()
-        self.renameMeasureChip((frame, target))
+        self.renameMeasureChip()
         self.statusBar.showMessage(f'Linked {name or "fish"} · frames {source[0]} and {frame}', 4500)
 
     def deleteLink(self):
@@ -4274,7 +4275,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if self.showDataCheck.isChecked():
             self.datadlg.refreshView()
         self.refreshObservationLabels()
-        self.renameMeasureChip(child)
+        self.renameMeasureChip()
         self.statusBar.showMessage(f'Link removed: from frame {frame} on this fish is now {name}', 4500)
 
     def metadataSelAction(self):
