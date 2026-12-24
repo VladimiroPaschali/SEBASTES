@@ -1,5 +1,9 @@
 """Exercise legacy links, cross-frame identity, and linking through Measurements."""
+import sqlite3
+import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 import test_annotation_undo as fixture
@@ -37,6 +41,28 @@ class TargetLinkTests(unittest.TestCase):
         while query.next():
             result.append(tuple(None if query.isNull(i) else query.value(i) for i in range(query.record().count())))
         return result
+
+    def test_edit_refused_by_a_reader_leaves_nothing_open(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / 'fish.db')
+            with closing(sqlite3.connect(path)) as setup:
+                setup.execute('CREATE TABLE edits(value)')
+                setup.commit()
+            connection = fixture.dbConnection(path, '', '', label='reader', driver='QSQLITE')
+            connection.dbOpen()
+            db = connection.db
+            execute(db, 'PRAGMA busy_timeout=0')
+            with closing(sqlite3.connect(path, isolation_level=None)) as reader:
+                reader.execute('BEGIN')
+                reader.execute('SELECT * FROM edits').fetchall()
+                with self.assertRaises(RuntimeError):
+                    with targetlinks.transaction(db):
+                        execute(db, 'INSERT INTO edits VALUES(1)')
+                reader.execute('COMMIT')
+            execute(db, 'INSERT INTO edits VALUES(2)')
+            connection.dbClose()
+            with closing(sqlite3.connect(path)) as check:
+                self.assertEqual(check.execute('SELECT value FROM edits').fetchall(), [(2,)])
 
     def test_existing_sargus_sequence_migrates_once(self):
         execute(self.db, 'ALTER TABLE targets DROP COLUMN target_link_frame')

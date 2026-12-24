@@ -86,7 +86,11 @@ def transaction(db):
         execute(db, 'RELEASE edit_fish_links')
     except Exception:
         execute(db, 'ROLLBACK TO edit_fish_links')
-        execute(db, 'RELEASE edit_fish_links')
+        try:
+            execute(db, 'RELEASE edit_fish_links')
+        except Exception:
+            # the commit fails while another program reads: nothing may stay open
+            execute(db, 'ROLLBACK')
         raise
 
 
