@@ -313,14 +313,22 @@ class MeasurementsDock(QDockWidget):
             return
         name = item.text().strip()
         observation = self.observationAt(item.row())
+        rowId = item.data(ROW_ID_ROLE)
         if targetlinks.has_identity(self.dataDB.db, self.deployment, observation):
             if name:
                 targetlinks.rename(self.dataDB.db, self.deployment, observation, name)
-            self.refresh()
         else:
-            self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE rowid="+str(int(item.data(ROW_ID_ROLE))))
-            self.updateSpeciesWarning(item.row())
-            self.applyFilters()
+            # the ID is of the fish: its other measurements get it too
+            self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+
+                "' AND frame_number="+str(observation[0])+" AND target_number="+str(observation[1]))
+        position = self.table.verticalScrollBar().value()
+        self.refresh()
+        self.table.verticalScrollBar().setValue(position)
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, NAME).data(ROW_ID_ROLE) == rowId and not self.table.isRowHidden(row):
+                self.table.setCurrentCell(row, NAME)
+                # sorted by name, the row has moved
+                self.table.scrollToItem(self.table.item(row, NAME))
         self.fishRenamed.emit()
 
 

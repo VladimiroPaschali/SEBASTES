@@ -186,6 +186,15 @@ class TargetLinkTests(unittest.TestCase):
             self.window.deleteLink()
         self.assertEqual(self.rows('SELECT name FROM lines ORDER BY frame_number'), [('x',), ('Fish 1',), ('Fish 1',)])
 
+    def test_a_name_typed_in_the_panel_goes_to_every_line_of_the_fish(self):
+        self.add_fish(0, 1, 'x')
+        execute(self.db, "INSERT INTO lines(deployment_id,frame_number,target_number,name,line_label) VALUES(?,0,1,'x','height')",
+                (self.dep,))
+        self.dock.refresh()
+        self.dock.table.item(1, NAME).setText('Tom')
+        self.assertEqual(self.rows('SELECT name FROM lines'), [('Tom',), ('Tom',)])
+        self.assertEqual([index.row() for index in self.dock.table.selectionModel().selectedRows()], [1])
+
     def test_merge_in_reverse_and_insert_in_gap_then_disconnect(self):
         for frame, target in [(63, 1), (109, 5), (80, 3), (80, 4)]:
             self.add_fish(frame, target, f'fish {frame}-{target}')
