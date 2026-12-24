@@ -19,8 +19,11 @@ output_f = open(logFileName, 'w')
 #  set the startupinfo struct to hide the console window on Windows
 startupinfo = None
 
-#  start SEBASTES and pipe the console output to our errors file
-p = subprocess.Popen([sys.executable, '.\\MainWindow.py'], stdout=output_f, stderr=output_f,
+#  start SEBASTES with the pythonw of this Python (no console window) and pipe the console output to our errors file
+python = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+if not os.path.exists(python):
+    python = sys.executable
+p = subprocess.Popen([python, '.\\MainWindow.py'], stdout=output_f, stderr=output_f,
                      startupinfo=startupinfo)
 
 
