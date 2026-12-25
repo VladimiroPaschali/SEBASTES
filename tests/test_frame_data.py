@@ -22,6 +22,7 @@ class FrameDataTests(unittest.TestCase):
     tearDown = annotation_fixture.AnnotationUndoTests.tearDown
     click = annotation_fixture.AnnotationUndoTests.click
     count = annotation_fixture.AnnotationUndoTests.count
+    undoKey = annotation_fixture.AnnotationUndoTests.undoKey
 
     def setUp(self):
         annotation_fixture.AnnotationUndoTests.setUp(self)
@@ -302,6 +303,39 @@ class FrameDataTests(unittest.TestCase):
             self.assertEqual(self.rows("SELECT metadata_type,metadata_value FROM FRAME_METADATA WHERE frame_number=%d "
                                        "AND metadata_type IN ('GridSize','RandomCell','SpeciesInGrid') ORDER BY 1" % frame),
                              [['GridSize', '2x2'], ['RandomCell', '0'], ['SpeciesInGrid', 'Fish']], persistent)
+
+    def test_the_grid_window_saves_the_counts_only_of_a_grid_that_is_replaced(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=False, PersistentGrid=True, CellBoundary=False)
+        grid = lambda frame: self.rows("SELECT metadata_type,metadata_value FROM FRAME_METADATA WHERE frame_number=%d "
+                                       "AND metadata_type IN ('GridSize','RandomCell','SpeciesInGrid') ORDER BY 1" % frame)
+
+        def choose(size):
+            def ok(dialog):
+                dialog.randomCheck.setChecked(True)
+                dialog.gridSizeBox.setCurrentText(size)
+                dialog.okBtn.click()
+                return dialog.result()
+            with patch('random.randrange', return_value=3), patch('dialogs.gridsetupdlg.GridSetupDlg.exec', ok):
+                window.actionGrid_setup.trigger()
+
+        self.record()
+        window.gridCheck.setChecked(True)
+        self.click()
+        choose('2x2')
+        self.click(x=200, y=150)
+        self.click(x=220, y=150)
+        window.gridCheck.setChecked(False)
+        # the square drawn after OK is the one that is stored
+        self.assertEqual(grid(0), [['GridSize', '2x2'], ['RandomCell', '3'], ['SpeciesInGrid', 'Fish']])
+        # an undo brings the species back with Grid off: the next frame has none
+        self.undoKey()
+        window.changeFrame(1)
+        choose('2x2')
+        choose('3x3')
+        self.assertEqual(grid(1), [])
 
     def test_an_annotator_question_that_is_cancelled_is_asked_again(self):
         window = self.window
