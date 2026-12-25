@@ -148,6 +148,25 @@ class TargetLinkTests(unittest.TestCase):
         self.assertEqual(self.rows(links), before)
         self.assertEqual(window.linkData, [0, 1])
 
+    def test_undoing_a_linked_mark_gives_the_first_fish_its_ids_back(self):
+        window = self.window
+        self.click()
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.leftImageFrames = [0, 1]
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(1)
+        # a line saved without a name by an older version
+        execute(self.db, "INSERT INTO lines(deployment_id,frame_number,target_number,line_label) VALUES(?,0,1,'width')",
+                (self.dep,))
+        self.click()
+        self.assertEqual(self.rows('SELECT fish_name FROM targets'), [('Fish 1',), ('Fish 1',)])
+        self.assertEqual(self.rows('SELECT name FROM lines'), [('Fish 1',)])
+        self.undoKey()
+        self.assertEqual(self.rows('SELECT fish_name FROM targets'), [(None,)])
+        self.assertEqual(self.rows('SELECT name FROM lines'), [(None,)])
+        self.assertFalse(targetlinks.has_identity(self.db, self.dep, (0, 1)))
+
     undoKey = fixture.AnnotationUndoTests.undoKey
 
     def test_the_clicks_of_a_linked_fish_are_undone_one_by_one(self):

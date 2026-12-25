@@ -20,6 +20,9 @@ WITH RECURSIVE fish(frame, target) AS (
     WHERE t.deployment_id=?
 ) """
 
+# where the ID of a fish is stored
+NAME_COLUMNS = (('targets', 'fish_name'), ('lines', 'name'))
+
 
 def members(db, deployment, observation):
     query = execute(db, FISH + 'SELECT frame, target FROM fish ORDER BY frame, target',
@@ -70,9 +73,26 @@ def next_name(db, deployment, observation):
     return prefix + str(number)
 
 
+def names(db, deployment, observation):
+    """The IDs a fish has now, to give them back when a link to it is undone."""
+    result = []
+    for table, column in NAME_COLUMNS:
+        query = execute(db, FISH + f"""SELECT rowid, {column} FROM {table} WHERE deployment_id=?
+            AND (frame_number,target_number) IN (SELECT frame,target FROM fish)""",
+            (deployment, *observation, deployment, deployment, deployment))
+        while query.next():
+            result.append((table, column, query.value(0), None if query.isNull(1) else query.value(1)))
+    return result
+
+
+def restore_names(db, saved):
+    for table, column, rowid, name in saved:
+        execute(db, f'UPDATE {table} SET {column}=? WHERE rowid=?', (name, rowid))
+
+
 def rename(db, deployment, observation, name):
     with transaction(db):
-        for table, column in [('targets', 'fish_name'), ('lines', 'name')]:
+        for table, column in NAME_COLUMNS:
             execute(db, FISH + f"""
                 UPDATE {table} SET {column}=? WHERE deployment_id=?
                 AND (frame_number,target_number) IN (SELECT frame,target FROM fish)

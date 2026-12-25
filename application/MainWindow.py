@@ -2775,7 +2775,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             line=item.getLine()
             lines.append((views.index(view), line.x1(), line.y1(), line.x2(), line.y2()))
         scope=(self.activeProject, self.deployment, int(self.frameText()))
-        return dict(scope=scope, rows=annotationundo.capture(self.dataDB.db, scope), targets=self.frameTargets(), state=dict(
+        # a mark made now is linked to this fish, which changes its ID
+        names=targetlinks.names(self.dataDB.db, self.deployment, tuple(self.linkData)) if self.linkData else []
+        return dict(scope=scope, rows=annotationundo.capture(self.dataDB.db, scope), targets=self.frameTargets(), names=names, state=dict(
             pair=[(views.index(view), x, y) for view, x, y in self.pairPoints],
             step=self.fishStep, target=self.currentTarget, fishTarget=self.fishTarget,
             head=[(point.x(), point.y()) for point in self.fishHead] if self.fishHead else None,
@@ -2803,11 +2805,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 # A separate edit must never be overwritten by an older click snapshot.
                 self.markUndoHistory.clear()
                 return
+            added=after['targets']-before['targets']
             with targetlinks.transaction(self.dataDB.db):
                 # a mark linked between two others: join its neighbours again before its row goes
-                for target in after['targets']-before['targets']:
+                for target in added:
                     targetlinks.delete_target(self.dataDB, self.deployment, (scope[2], target))
                 annotationundo.restore(self.dataDB.db, scope, before['rows'])
+                if added:
+                    targetlinks.restore_names(self.dataDB.db, before['names'])
             self.markUndoHistory.pop()
             self.restoreMarkUndo(before['state'])
         except Exception:
