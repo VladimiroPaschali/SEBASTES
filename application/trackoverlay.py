@@ -72,6 +72,9 @@ class TrackOverlay(QObject):
         if button != Qt.MouseButton.LeftButton or not self.dock.drawing or self.dock.window.noLoad:
             return
         self.dock.window.stopPlay()
+        #  no box is drawn or changed without the image under it
+        if self.dock.window.missingImage(self.view):
+            return
         pos = view.viewportTransform().map(point)
         shift = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
         #  box and corner are set when the press takes the selected box; Shift always starts a new one

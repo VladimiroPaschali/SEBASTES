@@ -333,7 +333,13 @@ class TracksDock(QDockWidget):
         self.refresh()
 
     def frameChanged(self):
-        if self.store is None or self.isHidden():
+        if self.store is None:
+            return
+        #  the first frame could not be read: the size comes with the first image that is shown
+        view = self.window.gvLeft
+        if self.store.size == (0, 0) and view.image.enhancedData is not None:
+            self.store.size = (view.imgPixmap.width(), view.imgPixmap.height())
+        if self.isHidden():
             return
         self.overlay.cancel()
         self.refreshState()
@@ -578,9 +584,18 @@ class TracksDock(QDockWidget):
         if self.edit(lambda store: store.moveTo(track, self.frame(), x, y)) and self.stepCheck.isChecked():
             self.window.stepFrame(1, False)
 
+    def sizeKnown(self):
+        '''
+        sizeKnown says whether the size of the image is known: without it the keyframes are not touched.
+        '''
+        if self.store.size != (0, 0):
+            return True
+        self.window.missingImage(self.window.gvLeft)
+        return False
+
     def leaveHere(self):
         track = self.track()
-        if track is None:
+        if track is None or not self.sizeKnown():
             return
         frame = self.frame()
         if track.closed and frame == track.last:
@@ -596,7 +611,7 @@ class TracksDock(QDockWidget):
 
     def deleteKeyframe(self):
         track = self.track()
-        if track is None:
+        if track is None or not self.sizeKnown():
             return
 
         def delete(store):
@@ -608,7 +623,7 @@ class TracksDock(QDockWidget):
 
     def deleteFish(self):
         track = self.track()
-        if track is None:
+        if track is None or not self.sizeKnown():
             return
 
         def delete(store):

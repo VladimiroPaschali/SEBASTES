@@ -508,6 +508,34 @@ class DrawTests(TracksFixture):
         self.key(Qt.Key_E)
         self.assertEqual(self.stored('SELECT closed FROM tracks'), ['0'])
 
+    def test_no_box_is_touched_without_the_image_and_its_size(self):
+        window, dock = self.window, self.dock
+        self.add(0, (20, 20, 80, 60))
+        self.dock.store.setBox(self.dock.store.tracks[1], 8, (100, 100, 160, 140))
+        #  as when the first frame cannot be read: no image and no size
+        self.view.clearViewer()
+        dock.setDeployment(window.dataDB.db, window.activeProject, window.deployment, (0, 0), 10.0)
+        QTest.keyClick(window, Qt.Key_T)
+        dock.select(1)
+        window.changeFrame(5)
+        for key in (Qt.Key_E, Qt.Key_X, Qt.Key_Delete):
+            self.key(key)
+        self.assertIn('left camera', window.statusBar.currentMessage())
+        self.assertEqual(sorted(self.boxes()), [0, 8])
+        #  the size comes with the first image
+        self.view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        window.changeFrame(4)
+        self.drag((100, 150), (180, 190), Qt.ShiftModifier)
+        self.assertBox(4, (100, 150, 180, 190), 2)
+        #  a later frame without image: no box is drawn, but the fish can leave
+        self.view.clearViewer()
+        dock.select(1)
+        self.drag((150, 20), (250, 80), Qt.ShiftModifier)
+        self.assertEqual(self.stored('SELECT COUNT(*) FROM tracks'), ['2'])
+        self.key(Qt.Key_E)
+        self.assertEqual(sorted(self.boxes()), [0, 4])
+        self.assertEqual(self.errors, [])
+
     def test_species_buttons_and_number_keys(self):
         window, dock = self.window, self.dock
         fish, other = window.spcButtons[:2]
