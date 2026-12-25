@@ -173,6 +173,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.activeLine = {self.gvLeft:None, self.gvRight:None}
         # guided fish marking: 0 head left, 1 head right, 2 tail left, 3 tail right
         self.fishStep = 0
+        # the mark of a stereo pair whose other image waits for its click
+        self.theOtherTarget = None
         self.fishTarget = None
         self.fishHead = None
         self.fishHeadMarks = None
@@ -2780,6 +2782,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         names=targetlinks.names(self.dataDB.db, self.deployment, tuple(self.linkData)) if self.linkData else []
         return dict(scope=scope, rows=annotationundo.capture(self.dataDB.db, scope), targets=self.frameTargets(), names=names, state=dict(
             pair=[(views.index(view), x, y) for view, x, y in self.pairPoints],
+            # another fish may have been chosen since: the half marked one has its own number
+            pairTarget=self.pointMarks.get(self.theOtherTarget, (self.currentTarget,))[0],
             step=self.fishStep, target=self.currentTarget, fishTarget=self.fishTarget,
             head=[(point.x(), point.y()) for point in self.fishHead] if self.fishHead else None,
             lines=lines, measurement=self.measurementBox.currentText(),
@@ -2847,11 +2851,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             marker=view.addMark(QPointF(x, y), style='o', color=color, size=1.0, thickness=1.0,
                                 alpha=255, selectThickness=self.selThickness, selectColor=self.selColor)
             species=self.spcButtons[self.spcInd].text()[:self.guiSettings['LabelSpeciesParam']]
-            marker.addLabel(str(self.currentTarget)+' '+species, color=color, offset=self.textOffset,
+            marker.addLabel(str(state['pairTarget'])+' '+species, color=color, offset=self.textOffset,
                             name='tnumber', size=self.guiSettings['LabelTextSize'])
             if not self.labelCheck.isChecked():
                 marker.hideLabels(None)
-            self.pointMarks[marker]=[self.currentTarget, view]
+            self.pointMarks[marker]=[state['pairTarget'], view]
             self.theOtherTarget=marker
             self.pairPoints.append([view, x, y])
         for index, x1, y1, x2, y2 in state['lines']:

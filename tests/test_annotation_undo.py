@@ -194,6 +194,27 @@ class AnnotationUndoTests(unittest.TestCase):
         self.click(right=True, x=195)
         self.assertEqual((window.fishStep, self.count('targets')), (2, 2))
 
+    def test_a_head_brought_back_by_undo_keeps_its_own_number(self):
+        window = self.window
+        self.click()
+        right_click = lambda x, *marks: window.imageClick(window.gvLeft, QPointF(x, 60), Qt.RightButton, Qt.NoModifier, list(marks))
+        choices = (lambda: window.selectValueFromTable(0, 1, None),
+                   lambda: right_click(60, *(mark for mark, info in window.pointMarks.items() if info[0] == 1)))
+        for choose in choices:
+            self.click(shift=True, x=200)
+            choose()  # fish 1, while the head is waited for in the right image
+            self.click(right=True, x=195)
+            self.undoKey()
+            head = window.theOtherTarget
+            self.assertEqual((window.pointMarks[head][0], head.labels[0].text().split()[0]), (2, '2'))
+            right_click(200, head)
+            show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+            with patch.object(main.QMessageBox, 'warning', return_value=main.QMessageBox.Yes), \
+                    patch.object(window, 'readImage', side_effect=show):
+                window.deleteSelMark()
+            self.assertEqual([target for target, view in window.pointMarks.values()], [1])
+            self.assertEqual(self.count('targets'), 1)
+
     def test_auto_match_undo_restores_tail_then_removes_head_pair(self):
         self.window.computeMatchBox.setChecked(True)
         self.click(shift=True)
