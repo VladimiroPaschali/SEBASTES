@@ -597,8 +597,8 @@ class TracksDock(QDockWidget):
 
     def goToEntry(self):
         track = self.track() or (self.store.tracks.get(self.lastClosed) if self.store else None)
+        #  the fish that has just left stays unselected: the next click or E is for the one that comes after it
         if track:
-            self.select(track.id)
             self.goToFrame(track.first)
 
     def selectNext(self):

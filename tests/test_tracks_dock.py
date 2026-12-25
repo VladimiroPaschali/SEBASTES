@@ -384,8 +384,10 @@ class DrawTests(TracksFixture):
         self.assertIsNone(dock.selected)
         self.assertIn('Fish 1 leaves at frame 5', window.statusBar.currentMessage())
         window.changeFrame(0)
+        #  the fish that has just left is not selected again, or the next click would move it
         self.key(Qt.Key_B)
-        self.assertEqual((dock.selected, window.frameText()), (1, '2'))
+        self.assertEqual((dock.selected, window.frameText()), (None, '2'))
+        dock.select(1)
         window.changeFrame(0)
         self.assertIn('enters at frame 2', window.statusBar.currentMessage())
         window.changeFrame(9)
