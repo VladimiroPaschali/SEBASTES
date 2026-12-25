@@ -3536,7 +3536,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def nameMeasurement(self, target, label):
         '''
-        nameMeasurement asks the name of the measurement just saved and stores it. Cancel keeps
+        nameMeasurement asks the name of the fish just measured and stores it. Cancel keeps
         the name offered. Names can be changed later in the Measurements panel.
         '''
         observation=(int(self.frameText()), target)
@@ -3552,8 +3552,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         name, ok=QInputDialog.getText(self.viewPage.window(), 'Observation ID', 'Observation ID for this measurement:',
                                      QLineEdit.EchoMode.Normal, default)
         name=name.strip() if ok and name.strip() else default
+        # the ID is of the fish: its other measurements get it too
         self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+"' AND frame_number="+
-            self.frameText()+" AND target_number="+str(target)+" AND line_label='"+label+"'")
+            self.frameText()+" AND target_number="+str(target))
         self.measurementsDock.refresh()
         return name
 

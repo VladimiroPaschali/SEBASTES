@@ -320,6 +320,15 @@ class TargetLinkTests(unittest.TestCase):
         self.assertEqual((window.fishStep, len(window.pairPoints), len(window.pointMarks)), (1, 1, 2))
         self.assertIsNotNone(grid.scene())
 
+    def test_an_id_typed_for_a_measurement_is_of_all_lines_of_the_fish(self):
+        del self.window.nameMeasurement
+        self.add_fish(0, 1, 'Fish 1')
+        execute(self.db, "INSERT INTO lines(deployment_id,frame_number,target_number,line_label) VALUES(?,0,1,'width')",
+                (self.dep,))
+        with patch.object(fixture.main.QInputDialog, 'getText', return_value=('Other', True)):
+            self.window.nameMeasurement(1, 'width')
+        self.assertEqual(self.rows('SELECT name FROM lines'), [('Other',), ('Other',)])
+
     def test_the_species_filter_of_the_data_view_stays_when_the_data_change(self):
         for target in (1, 2, 3):
             self.add_fish(0, target, f'Fish {target}')
