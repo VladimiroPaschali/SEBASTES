@@ -126,6 +126,11 @@ class PanelTests(TracksFixture):
 
         click(tracksdock.ENTERS)
         self.assertEqual((dock.selected, window.frameText()), (track.id, '6'))
+        #  the arrows then change frame, one frame with Ctrl
+        QTest.keyClick(dock.table, Qt.Key_Right, Qt.ControlModifier)
+        self.assertEqual(window.frameText(), '7')
+        QTest.keyClick(dock.table, Qt.Key_Left)
+        self.assertEqual(window.frameText(), '6')
         click(tracksdock.TRACK, 1.0)
         self.assertEqual(window.frameText(), '9')
         click(tracksdock.ENTERS)

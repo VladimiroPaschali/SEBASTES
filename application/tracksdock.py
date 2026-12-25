@@ -206,6 +206,7 @@ class TracksDock(QDockWidget):
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.showContextMenu)
         self.table.viewport().installEventFilter(self)
+        self.table.installEventFilter(self)
 
         content = QWidget()
         layout = QVBoxLayout(content)
@@ -441,8 +442,15 @@ class TracksDock(QDockWidget):
             self.select(current.data(TRACK_ROLE))
 
     def eventFilter(self, obj, event):
+        if obj is self.table:
+            #  the frame keys, as in the Measurements table; a cell editor keeps them to itself
+            if (event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right)
+                    and self.table.state() != QAbstractItemView.State.EditingState):
+                self.window.stepFrame(1 if event.key() == Qt.Key.Key_Right else -1,
+                                      event.modifiers() == Qt.KeyboardModifier.ControlModifier)
+                return True
         #  clicked() does not say where in the cell
-        if event.type() == QEvent.Type.MouseButtonPress:
+        elif event.type() == QEvent.Type.MouseButtonPress:
             self.clickX = event.position().x()
         return False
 
