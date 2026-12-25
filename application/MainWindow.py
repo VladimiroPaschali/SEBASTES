@@ -4043,9 +4043,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             if not name:
                 name=self.defaultMeasurementName(target, label)
             targetlinks.rename(self.dataDB.db, self.deployment, observation, name)
-            self.tracksDock.giveSpecies(name)
             self.previousLineName=None
+            # the refresh also reads the names of the tracks again, which the rename may have changed
             self.measurementsDock.refresh()
+            self.tracksDock.giveSpecies(name)
             return name
         default=self.defaultMeasurementName(target, label)
         name, ok=QInputDialog.getText(self.viewPage.window(), 'Observation ID', 'Observation ID for this measurement:',
@@ -4054,8 +4055,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # the ID is of the fish: its other measurements get it too
         self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+"' AND frame_number="+
             self.frameText()+" AND target_number="+str(target))
-        self.tracksDock.giveSpecies(name)
         self.measurementsDock.refresh()
+        self.tracksDock.giveSpecies(name)
         return name
 
     def refreshObservationLabels(self):
