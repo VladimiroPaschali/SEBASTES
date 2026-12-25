@@ -173,6 +173,17 @@ class AnnotationUndoTests(unittest.TestCase):
         self.assertEqual(self.count('lines'), 0)
         self.assertEqual(len(self.window.pointMarks), 0)
 
+    def test_a_half_marked_tail_leaves_the_image_with_the_guide(self):
+        self.click(shift=True)
+        self.click(right=True, x=55)
+        self.click(x=130)
+        self.assertEqual(len(self.window.lineMarks), 1)
+        line, = self.window.lineMarks
+        self.window.measureBtn.setEnabled(True)
+        self.window.measureBtn.setChecked(True)
+        self.assertEqual(self.window.lineMarks, {})
+        self.assertIsNone(line.scene())
+
     def test_auto_match_undo_restores_tail_then_removes_head_pair(self):
         self.window.computeMatchBox.setChecked(True)
         self.click(shift=True)

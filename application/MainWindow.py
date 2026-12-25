@@ -3295,6 +3295,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         if not self.fishGuideActive():
             self.fishStep=0
+            # a tail left half marked is not saved: its line goes (unless the image was drawn again since)
+            if self.fishLines:
+                for view, line in self.fishLines.items():
+                    if self.lineMarks.pop(line, None):
+                        view.removeItem(line)
+                self.fishLines={}
+                self.updateEpipolar()
             self.gvLeft.setDimmed(False)
             self.gvRight.setDimmed(False)
             if self.linkBtn.isChecked():
