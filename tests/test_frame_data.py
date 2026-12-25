@@ -259,6 +259,24 @@ class FrameDataTests(unittest.TestCase):
                          [['1', 'GridSize', '2x2'], ['1', 'RandomCell', '0'], ['1', 'SpeciesInGrid', 'Fish'],
                           ['2', 'GridSize', '3x3'], ['2', 'RandomCell', '0'], ['2', 'SpeciesInGrid', 'Fish']])
 
+    def test_a_persistent_grid_comes_back_with_record_and_keeps_its_cell(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=True, PersistentGrid=True, CellBoundary=False)
+        self.record()
+        with patch('random.randrange', return_value=0):
+            window.gridCheck.setChecked(True)
+        with patch('random.randrange', return_value=3):
+            self.press(Qt.Key_Escape)
+            self.assertEqual(window.randomCell, 0)
+            self.record()
+            self.record()
+            self.assertEqual(window.randomCell, 0)
+            self.assertTrue(all(line.scene() is not None for line in window.gridLines[window.gvLeft]))
+            window.changeFrame(1)
+            self.assertEqual(window.randomCell, 3)
+
     def test_species_stay_with_their_grid_when_another_size_is_chosen(self):
         window = self.window
         show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))

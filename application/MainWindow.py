@@ -184,6 +184,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.annotationFocus = None
         self.gridLines = {self.gvLeft:[], self.gvRight:[]}
         self.randomCellLines = {self.gvLeft:[], self.gvRight:[]}
+        self.gridShown=None
         self.speciesInGrid=set()
         self.flip= {self.gvLeft:False, self.gvRight:False}
         self.rubberBanding = False
@@ -4139,6 +4140,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             # replace the read only marks with editable ones
             self.clearMarks()
             self.reloadData()
+            if self.gridCheck.isChecked():
+                self.showGrid()
             for widget in self.recordEnableWidgets:
                 if widget in [self.measureBtn,  self.measurementBox] and self.monoRadio.isChecked(): # dont enable widgets for mono mode
                     continue
@@ -4985,7 +4988,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # a grid of this size used before on the frame comes back with its random square
         gridsize=self.gridSetup['GridSize']
         number, stored=self.gridNumber(gridsize)
-        self.randomCell=None
+        shown=(self.deployment, self.frameText(), gridsize)
+        if stored or shown!=self.gridShown:
+            # drawn again on the same frame (Esc, a deleted mark), a grid not saved yet keeps the square that is being counted
+            self.randomCell=None
+        self.gridShown=shown
         if stored:
             query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
             " AND metadata_group='CountingGridInformation' AND metadata_tag='"+str(number)+"' AND metadata_type='RandomCell' AND deployment_id='"+sqlQuote(self.deployment)+"'")
