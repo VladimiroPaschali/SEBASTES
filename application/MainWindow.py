@@ -4047,12 +4047,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.measurementsDock.refresh()
             self.tracksDock.giveSpecies(name)
             return name
+        previous=self.previousLineName
+        replaced=previous[3] if previous and previous[:3]==(self.frameText(), target, label) else None
         default=self.defaultMeasurementName(target, label)
         name, ok=QInputDialog.getText(self.viewPage.window(), 'Observation ID', 'Observation ID for this measurement:',
                                      QLineEdit.EchoMode.Normal, default)
         name=name.strip() if ok and name.strip() else default
         # the ID is of the fish: its other measurements and its track get it too
-        targetlinks.rename_target(self.dataDB.db, self.deployment, observation, name)
+        targetlinks.rename_target(self.dataDB.db, self.deployment, observation, name, replaced)
         self.measurementsDock.refresh()
         self.tracksDock.giveSpecies(name)
         return name

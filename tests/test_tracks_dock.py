@@ -322,6 +322,28 @@ class MeasurementTests(TracksFixture):
         self.assertEqual(self.stored('SELECT fish_name FROM tracks'), ['Old one'])
         self.assertEqual(self.rows(), ['Old one'])
 
+    def test_the_id_typed_for_a_measurement_made_again_reaches_the_track(self):
+        window = self.window
+        self.add(0, (20, 20, 80, 60))
+        self.add(0, (120, 20, 180, 60))
+        self.line(0, 0, 50, 'Fish 1')
+
+        def measure_again(typed, offered):
+            window.deleteLine(0, 'length')
+            self.line(0, 0, 50)
+            with patch.object(main.QInputDialog, 'getText', return_value=(typed, True)) as question:
+                main.SEBASTES.nameMeasurement(window, 0, 'length')
+            self.assertEqual(question.call_args.args[-1], offered)
+            self.assertEqual(self.stored('SELECT name FROM lines WHERE frame_number=0'), [typed])
+
+        measure_again('Old one', 'Fish 1')
+        self.assertEqual(self.stored('SELECT fish_name FROM tracks ORDER BY track_id'), ['Old one', 'Fish 2'])
+        self.assertEqual(self.rows(), ['Old one', 'Fish 2'])
+        #  the ID stays on the track while another measurement has it
+        self.line(1, 0, 50, 'Old one')
+        measure_again('New one', 'Old one')
+        self.assertEqual(self.stored('SELECT fish_name FROM tracks ORDER BY track_id'), ['Old one', 'Fish 2'])
+
     def test_a_rename_in_the_measurements_panel_reaches_the_track(self):
         window, dock = self.window, self.dock
         self.add(0, (20, 20, 80, 60))
