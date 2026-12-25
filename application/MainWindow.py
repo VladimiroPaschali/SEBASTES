@@ -4051,9 +4051,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         name, ok=QInputDialog.getText(self.viewPage.window(), 'Observation ID', 'Observation ID for this measurement:',
                                      QLineEdit.EchoMode.Normal, default)
         name=name.strip() if ok and name.strip() else default
-        # the ID is of the fish: its other measurements get it too
-        self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+"' AND frame_number="+
-            self.frameText()+" AND target_number="+str(target))
+        # the ID is of the fish: its other measurements and its track get it too
+        targetlinks.rename_target(self.dataDB.db, self.deployment, observation, name)
         self.measurementsDock.refresh()
         self.tracksDock.giveSpecies(name)
         return name

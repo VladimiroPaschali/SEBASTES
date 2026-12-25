@@ -260,10 +260,10 @@ class PanelTests(TracksFixture):
 
 
 class MeasurementTests(TracksFixture):
-    def line(self, frame, target, x, name=''):
+    def line(self, frame, target, x, name='', label='length'):
         self.window.dataDB.dbExec('INSERT INTO lines (project,deployment_id,frame_number,target_number,line_label,name,'
             "lx1,ly1,lx2,ly2,rx1,ry1,rx2,ry2) VALUES ('p','Diver''s deployment',"
-            f"{frame},{target},'length','{name}',{x - 10},40,{x + 10},40,{x - 10},40,{x + 10},40)")
+            f"{frame},{target},'{label}','{name}',{x - 10},40,{x + 10},40,{x - 10},40,{x + 10},40)")
 
     def test_a_measurement_in_the_box_of_a_track_is_offered_its_name(self):
         window = self.window
@@ -311,6 +311,16 @@ class MeasurementTests(TracksFixture):
         QTest.keyClick(window.gvLeft, Qt.Key_Y, Qt.ControlModifier)
         self.assertEqual(self.stored('SELECT species_group FROM tracks WHERE track_id=4'), ['Fish'])
         self.assertEqual(self.errors, [])
+
+    def test_the_id_typed_for_another_measurement_of_a_fish_reaches_its_track(self):
+        self.add(0, (20, 20, 80, 60))
+        self.line(0, 0, 50, 'Fish 1')
+        self.line(0, 0, 50, label='width')
+        with patch.object(main.QInputDialog, 'getText', return_value=('Old one', True)):
+            main.SEBASTES.nameMeasurement(self.window, 0, 'width')
+        self.assertEqual(self.stored('SELECT name FROM lines'), ['Old one', 'Old one'])
+        self.assertEqual(self.stored('SELECT fish_name FROM tracks'), ['Old one'])
+        self.assertEqual(self.rows(), ['Old one'])
 
     def test_a_rename_in_the_measurements_panel_reaches_the_track(self):
         window, dock = self.window, self.dock
