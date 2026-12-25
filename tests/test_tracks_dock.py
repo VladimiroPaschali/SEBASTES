@@ -122,6 +122,15 @@ class PanelTests(TracksFixture):
         self.assertEqual(window.frameText(), '9')
         click(tracksdock.ENTERS)
         self.assertEqual(window.frameText(), '9')
+        #  on a long video a pixel is many frames: a click near a diamond goes to its keyframe
+        window.leftImageFrames = list(range(10000))
+        window.imageSlider.setMaximum(9999)
+        rect = dock.table.visualRect(self.cell(0, tracksdock.TRACK)).adjusted(6, 0, -6, 0)
+        QTest.mouseClick(dock.table.viewport(), Qt.LeftButton, pos=QPoint(
+            rect.left() + round(rect.width() * 6 / 9999) + 4, rect.center().y()))
+        self.assertEqual(window.frameText(), '6')
+        window.leftImageFrames = list(range(10))
+        window.imageSlider.setMaximum(9)
         dock.onlyAction.setChecked(True)
         window.changeFrame(2)
         self.assertEqual(self.rows(), [])

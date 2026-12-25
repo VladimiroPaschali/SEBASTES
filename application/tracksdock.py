@@ -17,6 +17,7 @@ SORT_ROLE = Qt.ItemDataRole.UserRole
 TRACK_ROLE = SORT_ROLE + 1
 HEIGHT = 190        # of the panel the first time, px
 MARGIN = 6          # at both ends of the Track column, px
+SNAP = 6            # how near the diamond of a keyframe a click in the Track column goes to it, px
 HINT = 'Tracks: drag a box around a fish, or click a box to select its fish.'
 
 
@@ -451,9 +452,15 @@ class TracksDock(QDockWidget):
         self.select(track.id)
         if index.column() == TRACK:
             cell = self.table.visualRect(index).adjusted(MARGIN, 0, -MARGIN, 0)
-            part = min(max((self.clickX - cell.left()) / max(cell.width(), 1), 0), 1)
-            first, last = int(self.window.leftImageFrames[0]), int(self.window.leftImageFrames[-1])
-            self.goToFrame(round(first + part * (last - first)))
+            x, width = self.clickX - cell.left(), max(cell.width(), 1)
+            #  a pixel is many frames on a long video: near a diamond its keyframe is meant
+            distance = lambda frame: abs(self.fraction(frame) * width - x)
+            nearest = min(track.keyframes, key=distance)
+            if distance(nearest) <= SNAP:
+                self.goToFrame(nearest)
+            else:
+                first, last = int(self.window.leftImageFrames[0]), int(self.window.leftImageFrames[-1])
+                self.goToFrame(round(first + min(max(x / width, 0), 1) * (last - first)))
         elif track.boxAt(self.frame())[0] is None:
             self.goToFrame(track.first)
 
