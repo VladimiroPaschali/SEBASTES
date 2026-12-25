@@ -59,7 +59,9 @@ class KeyboardMouseTests(unittest.TestCase):
         window.toggleRecord()
         window.dtString = ''
         window.metadataCheckBox.setChecked(False)
-        for field in (window.frameBox, window.sampleRateEdit, window.rateOffsetEdit, window.playSpeedBox):
+        window.metadataDockWidget.show()
+        for field in (window.frameBox, window.sampleRateEdit, window.rateOffsetEdit, window.playSpeedBox,
+                      window.metadataLineEdits[0]):
             field.setFocus()
             QTest.keyClick(field, Qt.Key_Return)
             self.assertIs(QApplication.focusWidget(), window.gvLeft, field.objectName())

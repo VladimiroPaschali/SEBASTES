@@ -191,7 +191,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.frameBox.returnPressed.connect(self.getFrame)
         # editingFinished comes after returnPressed: the box then shows the frame that is on screen
         self.frameBox.editingFinished.connect(self.restoreFrameBox)
-        for field in (self.frameBox, self.sampleRateEdit, self.rateOffsetEdit):
+        for field in (self.frameBox, self.sampleRateEdit, self.rateOffsetEdit, *self.metadataLineEdits):
             field.returnPressed.connect(self.focusImage)
         # the fps box handles Enter itself and also finishes editing when another widget takes the focus
         self.playSpeedBox.editingFinished.connect(lambda: self.playSpeedBox.hasFocus() and self.focusImage())
