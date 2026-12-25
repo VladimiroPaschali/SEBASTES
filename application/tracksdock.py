@@ -208,6 +208,7 @@ class TracksDock(QDockWidget):
             button = QToolButton()
             button.setDefaultAction(action)
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+            button.pressed.connect(self.closeEditor)
             buttons.addWidget(button)
         buttons.addWidget(self.stepCheck)
         buttons.addStretch()
@@ -392,6 +393,16 @@ class TracksDock(QDockWidget):
         self.syncRow()
         self.refreshState()
 
+    def closeEditor(self):
+        '''
+        closeEditor writes what is typed in a cell of the list and closes it. The buttons leave the cell open, and
+        what they change may take its row out of the filtered list, with the text.
+        '''
+        if self.table.state() == QAbstractItemView.State.EditingState:
+            editor = self.table.indexWidget(self.table.currentIndex())
+            self.table.commitData(editor)
+            self.table.closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
+
     def filterRows(self, text):
         #  a current row that is filtered out moves to another one: that must not select its fish
         self.syncing = True
@@ -490,6 +501,7 @@ class TracksDock(QDockWidget):
         '''
         fillButtonMenu fills the menu of the "..." button: what can be done with the selected fish, and the rest.
         '''
+        self.closeEditor()
         menu.clear()
         if self.track():
             self.addFishActions(menu)
@@ -713,11 +725,9 @@ class TracksDock(QDockWidget):
         '''
         if not self.drawing:
             return
+        #  closing a cell editor checks the button of the old species again: the choice is read before
         species = self.checkedSpecies()
-        #  the buttons leave a cell editor of the list open: close it first, the filter may take its row away.
-        #  Closing it checks the button of the old species again: the choice is read before
-        if self.table.state() == QAbstractItemView.State.EditingState:
-            self.table.setFocus()
+        self.closeEditor()
         track = self.track()
         if track is None:
             self.newSpecies = species

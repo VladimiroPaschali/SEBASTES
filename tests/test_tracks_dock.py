@@ -12,7 +12,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QHideEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QMessageBox, QToolButton
 import targetlinks
 import tracksdock
 import MainWindow as main
@@ -185,6 +185,16 @@ class PanelTests(TracksFixture):
         self.assertEqual(self.stored('SELECT comment,species_group FROM tracks WHERE track_id=2'), [('typed', 'Fish')])
         self.assertEqual(self.rows(), [])
         self.assertNotEqual(dock.table.state(), QAbstractItemView.State.EditingState)
+        #  and a button of the panel
+        dock.filterEdit.setText('open')
+        dock.table.setFocus()
+        dock.table.setCurrentIndex(self.cell(0, tracksdock.COMMENT))
+        QTest.keyClick(dock.table, Qt.Key_F2)
+        QApplication.focusWidget().setText('gone')
+        leave = next(button for button in dock.findChildren(QToolButton) if button.defaultAction() is dock.leaveAction)
+        window.imageSlider.setValue(3)
+        QTest.mouseClick(leave, Qt.LeftButton)
+        self.assertEqual(self.stored('SELECT comment,closed FROM tracks WHERE track_id=1'), [('gone', '1')])
         self.open('Another deployment')
         self.assertEqual(dock.filterEdit.text(), '')
 
