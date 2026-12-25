@@ -19,6 +19,7 @@ import pathlib
 import re
 import json
 import bisect
+import filecmp
 import random
 import sqlite3
 from contextlib import closing
@@ -1402,8 +1403,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def reloadDeployment(self, profile):
         '''
-        reloadDeployment closes the deployment that is open and opens it again with a profile, so that calibration,
-        videos and rotation are those of the profile. The frame on screen and Record stay as they were.
+        reloadDeployment closes the deployment that is open and opens it again with a profile, so that videos and
+        rotation are those of the profile. The frame on screen and Record stay as they were. The deployment keeps its
+        calibration, unless the reloaded settings name another file: then it is changed as from the status bar.
         '''
         query=self.appDB.dbQuery("SELECT value FROM PROFILE_SETTINGS WHERE profile='"+sqlQuote(profile)+"' AND setting='LeftCameraImagePath'")
         leftPath, =query.first()
@@ -1412,6 +1414,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return
         frame=self.frameText()
         recording=self.recordBtn.isChecked()
+        calibrationBefore=self.settings.get('CalibrationFileName', '').strip()
         self.closeDeployment()# saves the frame data while Record is still on
         self.recordBtn.setChecked(False)
         try:
@@ -1429,6 +1432,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.goToIndex(frames.index(frame))
         if recording:
             self.recordBtn.trigger()
+        wanted=self.settings.get('CalibrationFileName', '').strip()
+        # one that the opening could not load has been told about already
+        if wanted and wanted!=calibrationBefore and wanted!=self.missingCalibration:
+            path='../calibrations/'+wanted
+            inUse=self.dataPath+str(self.calibrationName)
+            if not (self.calibrationName and os.path.isfile(path) and os.path.isfile(inUse) and filecmp.cmp(path, inUse, shallow=False)):
+                self.changeCalibration(path)
                 
     def setActiveProfiles(self):
         

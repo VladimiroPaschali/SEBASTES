@@ -551,6 +551,52 @@ class ChangeTests(CalibrationCase):
             self.assertEqual(shown, [('Use B.npz for this deployment?', 'Why.', 'Use and Recompute', 'Cancel')])
 
 
+class ReloadTests(CalibrationCase):
+    def reload(self, profile='First', calibration=None):
+        '''Reloads, with the profile's file changed first; returns the files that were asked about.'''
+        if calibration is not None:
+            self.window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='%s' WHERE profile='%s' AND setting='CalibrationFileName'"
+                                     % (calibration, profile))
+        asked = []
+        with patch.object(self.window, 'askRecompute', lambda name, *args: asked.append(name)):
+            self.window.reloadDeployment(profile)
+        return asked
+
+    def setUp(self):
+        CalibrationCase.setUp(self)
+        self.load()
+        self.window.recordBtn.trigger()
+        self.measure()
+
+    def test_a_profile_that_names_the_same_file_as_before_asks_nothing(self):
+        with patch.object(self.window, 'askRecompute', return_value=False):
+            self.window.changeCalibration(self.calibrations + 'B.npz')
+        self.assertEqual(self.reload(), [])
+        self.assertEqual(self.window.calibrationName, 'B.npz')
+
+    def test_a_profile_that_names_another_file_asks_and_cancel_keeps_the_old_one(self):
+        self.assertEqual(self.reload(calibration='B.npz'), ['B.npz'])
+        self.assertEqual((self.window.calibrationName, self.window.recordBtn.isChecked()), ('A.npz', True))
+
+    def test_another_name_for_the_bytes_in_use_asks_nothing(self):
+        shutil.copy(self.calibrations + 'A.npz', self.calibrations + 'same.npz')
+        self.assertEqual(self.reload(calibration='same.npz'), [])
+        self.assertEqual(self.window.calibrationName, 'A.npz')
+
+    def test_a_file_that_is_not_there_is_told(self):
+        self.assertEqual(self.reload(calibration='gone.npz'), [])
+        self.assertIn('gone.npz was not found', self.warned()[-1])
+        self.assertEqual(self.window.calibrationName, 'A.npz')
+
+
+    def test_a_missing_file_is_told_once_when_the_deployment_has_no_calibration(self):
+        self.window.dataDB.dbExec('UPDATE deployment SET calibration=NULL')
+        self.window.dataDB.dbExec('UPDATE lines SET calibration=NULL')
+        before = len(self.warned())
+        self.assertEqual(self.reload(calibration='gone.npz'), [])
+        self.assertEqual(len(self.warned()), before + 1)
+
+
 class ChipTests(CalibrationCase):
     def test_the_chip_follows_the_deployment(self):
         window = self.window
