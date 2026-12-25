@@ -3142,7 +3142,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                         self.showPointChip(self.currentTarget)
                                         self.pairPoints=[]
 
-                                        self.pickLinkTarget(int(self.frameText()), self.currentTarget)
+                                        self.pickLinkTarget(int(self.frameText()), self.currentTarget, marked=True)
                                         if self.guiSettings['ShowClassOnLabel']=='true':
                                             self.activeMark[self.gvLeft].setLabelText('tnumber', f"{self.currentTarget} {tClass}")
                                         if self.showDataCheck.isChecked():
@@ -3196,7 +3196,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                     str(self.targetStereoData[3])+","+str(self.targetStereoData[4])+","+str(self.targetStereoData[0])+","+str(self.targetStereoData[1])+")")
                                     self.showPointChip(self.currentTarget)
                                     self.pairPoints=[]
-                                    self.pickLinkTarget(int(self.frameText()), self.currentTarget)
+                                    self.pickLinkTarget(int(self.frameText()), self.currentTarget, marked=True)
 
                                     if self.guiSettings['ShowClassOnLabel']=='true':
                                         self.activeMark[self.gvLeft].setLabelText('tnumber', f"{self.currentTarget} {tClass}")
@@ -3227,7 +3227,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                     self.dataDB.dbExec("INSERT INTO points (project, deployment_ID,frame_number, target_number, point_label, LX, LY, RX, RY)  "+
                                     "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+","+str(self.currentTarget)+",'single_image_mark',"+points+")")
                                     self.pairedTarget=False
-                                    self.pickLinkTarget(int(self.frameText()), self.currentTarget)
+                                    self.pickLinkTarget(int(self.frameText()), self.currentTarget, marked=True)
                                     if self.showDataCheck.isChecked():
                                         self.datadlg.refreshView()
                                     # add to speices in grid if grid is activated
@@ -4278,7 +4278,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.linkBtn.setChecked(True)
         self.showMeasurement(frame, target)
 
-    def pickLinkTarget(self, frame, target):
+    def pickLinkTarget(self, frame, target, marked=False):
+        '''marked: the target is the one this click has just made.'''
         if not self.recordBtn.isChecked():
             return
         if not self.linkBtn.isChecked():
@@ -4297,7 +4298,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.statusBar.showMessage(str(error), 4500)
             return
         self.cancelLink()
-        self.markUndoHistory.clear()
+        # a link between two fish that were there can't be undone click by click; a linked new mark can
+        if not marked:
+            self.markUndoHistory.clear()
         self.measurementsDock.refresh()
         if self.showDataCheck.isChecked():
             self.datadlg.refreshView()

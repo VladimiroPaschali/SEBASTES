@@ -150,6 +150,25 @@ class TargetLinkTests(unittest.TestCase):
 
     undoKey = fixture.AnnotationUndoTests.undoKey
 
+    def test_the_clicks_of_a_linked_fish_are_undone_one_by_one(self):
+        window = self.window
+        self.add_fish(0, 1, 'Fish 1')
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.linkData = [0, 1]
+        window.leftImageFrames = [0, 1]
+        with patch.object(window, 'writeFrameData'), patch.object(window, 'readImage'):
+            window.goToIndex(1)
+        self.click(shift=True)
+        self.click(right=True, x=55)
+        self.click(x=130)
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame=0'), [(1,)])
+        for step in (2, 1, 0):
+            self.undoKey()
+            self.assertEqual(window.fishStep, step)
+        self.assertEqual(self.rows('SELECT frame_number FROM targets'), [(0,)])
+        self.assertEqual((window.pairPoints, window.pointMarks, window.linkData), ([], {}, [0, 1]))
+
     def test_a_fish_is_not_marked_twice_in_a_frame_and_measuring_ends_link(self):
         window = self.window
         self.click(shift=True)
