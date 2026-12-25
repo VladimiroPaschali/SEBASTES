@@ -232,6 +232,15 @@ class KeyboardMouseTests(unittest.TestCase):
             with patch.object(QMessageBox, 'warning'):
                 QTest.keyClick(window.frameBox, Qt.Key_Return)
             self.assertIsNot(QApplication.focusWidget(), window.frameBox, detached)
+        # still detached: Enter in a floating panel
+        window.metadataDockWidget.show()
+        window.metadataDockWidget.setFloating(True)
+        window.metadataDockWidget.activateWindow()
+        window.metadataLineEdits[0].setFocus()
+        QApplication.processEvents()
+        QTest.keyClick(window.metadataLineEdits[0], Qt.Key_Return)
+        QApplication.processEvents()
+        self.assertIs(QApplication.focusWidget(), window)
         window.cameraWindow.close()
         window.activateWindow()
         window.toggleRecord()

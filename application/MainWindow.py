@@ -483,7 +483,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # a press on one of these gives the keys back to the image: what is typed in a field stops there
         self.keysToImageWidgets=(self.spcButtons+self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes
                 +[self.metadataStickyBox, self.metadataCheckBox, self.measurementBox, self.speciesTabWidget.tabBar(),
-                  self.imageSlider, self.menuBar]
+                  self.imageSlider, self.menuBar, self.adjLeftBtn, self.adjRightBtn]
                 +self.mainToolBar.findChildren(QAbstractButton)+self.navBar.findChildren(QAbstractButton))
         # Observe releases and focus changes even if the pointer moves to the other image or a control.
         QApplication.instance().installEventFilter(self)
@@ -3805,13 +3805,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def focusImage(self, *args):
         view=self.gvRight if self.activeGV=='Right' else self.gvLeft
+        # a floating panel is a window of its own: the press that called this left it active
+        self.activateWindow()
         if view.window() is self:
-            # a floating panel is a window of its own: the press that called this left it active
-            self.activateWindow()
             view.setFocus()
-        elif self.focusWidget() is not None:
-            # detached cameras: this window takes the keys as long as no field of it holds them
-            self.focusWidget().clearFocus()
+        else:
+            # detached cameras: this window takes the keys itself, so that no field holds them
+            self.setFocus()
 
     def restoreFrameBox(self):
         # a number typed in the Frame box and not confirmed with Enter is dropped when the box loses the focus
