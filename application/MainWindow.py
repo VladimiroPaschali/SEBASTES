@@ -1457,7 +1457,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return
         frame=self.frameText()
         recording=self.recordBtn.isChecked()
-        calibrationBefore=self.settings.get('CalibrationFileName', '').strip()
+        # the settings for one camera name no calibration to compare with
+        calibrationBefore=None if self.oneCamera else self.settings.get('CalibrationFileName', '').strip()
         self.closeDeployment()# saves the frame data while Record is still on
         self.recordBtn.setChecked(False)
         try:
@@ -1477,7 +1478,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.recordBtn.trigger()
         wanted=self.settings.get('CalibrationFileName', '').strip()
         # one that the opening could not load has been told about already
-        if wanted and wanted!=calibrationBefore and wanted!=self.missingCalibration:
+        if wanted and calibrationBefore not in (None, wanted) and wanted!=self.missingCalibration:
             path='../calibrations/'+wanted
             inUse=self.dataPath+str(self.calibrationName)
             if not (self.calibrationName and os.path.isfile(path) and os.path.isfile(inUse) and filecmp.cmp(path, inUse, shallow=False)):

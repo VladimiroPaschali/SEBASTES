@@ -572,6 +572,15 @@ class ReloadTests(CalibrationCase):
         self.assertEqual(self.window.calibrationName, 'A.npz')
 
 
+    def test_going_back_to_two_cameras_asks_nothing(self):
+        with patch.object(self.window, 'askRecompute', return_value=False):
+            self.window.changeCalibration(self.calibrations + 'B.npz')
+        self.addProfile('One', RightCameraImagePath='', CalibrationFileName='')
+        self.assertEqual(self.reload('One'), [])
+        self.assertTrue(self.window.oneCamera)
+        self.assertEqual(self.reload(), [])
+        self.assertEqual((self.window.mode, self.window.calibrationName), ('stereo', 'B.npz'))
+
     def test_a_missing_file_is_told_once_when_the_deployment_has_no_calibration(self):
         self.window.dataDB.dbExec('UPDATE deployment SET calibration=NULL')
         self.window.dataDB.dbExec('UPDATE lines SET calibration=NULL')
