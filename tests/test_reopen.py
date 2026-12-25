@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -55,6 +56,10 @@ class ReopenTests(unittest.TestCase):
         connection.execute(statement)
         connection.commit()
         connection.close()
+
+    def before(self, project):
+        '''The database of the project was written before that of the other.'''
+        os.utime(self.database(project), (time.time() - 10,) * 2)
 
     def makeTwo(self):
         '''The deployment with a database of P and one of Q, both of an older SEBASTES and with nothing recorded.'''
@@ -143,6 +148,28 @@ class ReopenTests(unittest.TestCase):
                 self.assertEqual(self.load(), (0, 0))
                 self.opened(project)
                 self.window.closeDeployment()
+
+    def test_a_project_that_an_older_sebastes_went_on_in_leaves_a_doubt(self):
+        self.makeTwo()
+        self.load('P', askProject=True)
+        self.window.closeDeployment()
+        self.before('P')
+        self.assertEqual(self.load('P'), (1, 0), 'nothing recorded in either')
+        self.window.closeDeployment()
+        # a wrong choice there
+        self.write('P', 'INSERT INTO targets (frame_number) VALUES (0)')
+        self.before('P')
+        self.assertEqual(self.load(), (0, 0))
+        self.opened('P')
+        self.window.closeDeployment()
+        for table in ('frames', 'targets'):
+            with self.subTest(table=table):
+                self.before('P')
+                self.write('Q', 'INSERT INTO %s (frame_number) VALUES (0)' % table)
+                for questions in ((1, 0), (0, 0)):
+                    self.assertEqual(self.load('P'), questions)
+                    self.opened('P')
+                    self.window.closeDeployment()
 
     def test_a_profile_that_does_not_load_is_asked_for_in_the_same_project(self):
         window = self.window

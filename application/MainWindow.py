@@ -1791,21 +1791,28 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         storedProject returns the project a deployment was annotated in, the one whose data database is in the
         data folder, or None when that can't be told. With more than one, it is the one that was chosen last. An older
         SEBASTES doesn't note the choices: then it is the one with the most in it, as a wrong first choice leaves a
-        database with no marks.
+        database with no marks. When it went on in another project after the choice, that can't be told either.
         '''
         found={}
+        written={}
         # the names of the files can't be parsed: both parts of them may have underscores
         for project, in self.appDB.dbQuery("SELECT PROJECT FROM PROJECTS"):
             dbFile=dataPath+project+'_'+deployment+'.db'
             if os.path.exists(dbFile):
                 found[project]=self.recorded(dbFile)
+                written[project]=os.path.getmtime(dbFile)
         if dataPath in self.brokenProfiles and self.brokenProfiles[dataPath][0] in found:
             # opened again to choose another profile
             return self.brokenProfiles[dataPath][0]
         if len(found)>1 and None in found.values():
             return None
         best=[project for project, contents in found.items() if contents==max(found.values())]
-        return best[0] if len(best)==1 and found[best[0]]!=('', 0) else None
+        if len(best)!=1 or found[best[0]]==('', 0):
+            return None
+        best=best[0]
+        # a wrong choice there has recorded nothing (1)
+        doubt=any(written[project]>written[best] and found[project][1]>=min(found[best][1], 2) for project in found)
+        return None if doubt else best
 
     def recorded(self, dbFile):
         '''
