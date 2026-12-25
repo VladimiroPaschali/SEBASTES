@@ -17,6 +17,10 @@ MOVED = ['LX', 'LY', 'RX', 'RY', 'RANGE', 'ERROR', 'LENGTH', 'LHX', 'LHY', 'LTX'
 ADDED = {'ANNOTATOR': ['TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES'], 'TIME_STAMP': ['TARGETS', 'FRAMES'],
          'PROJECT': ['DEPLOYMENT', 'TARGETS', 'FRAME_METADATA', 'FRAMES', 'BOUNDING_BOXES']}
 
+#  the columns added since version 3, in the order they have in the tables: the name of a measurement, and the calibration
+#  of a deployment and the one each length was computed with
+LATER = [('LINES', 'NAME'), ('LINES', 'CALIBRATION'), ('DEPLOYMENT', 'CALIBRATION')]
+
 SAME_TARGET = 'n.deployment_id=t.deployment_id AND n.frame_number=t.frame_number AND n.target_number=t.target_number'
 
 #  A target marked in one image only has no position in space. A target that has its row already is left alone: an upgrade
@@ -48,8 +52,9 @@ def upgrade(db, script, project):
     found = columns(db, 'TARGETS')
     moved = [column for column in MOVED if column in found]
     old = bool(moved) or not set(ADDED) <= set(found)
-    if (not old and {'POINTS', 'LINES', 'TARGET_SUMMARY'} <= set(names(db, 'SELECT name FROM sqlite_master'))
-            and 'NAME' in columns(db, 'LINES')):
+    tables = set(names(db, 'SELECT name FROM sqlite_master'))
+    if (not old and {'POINTS', 'LINES', 'TARGET_SUMMARY'} <= tables
+            and all(column in columns(db, table) for table, column in LATER if table in tables)):
         return
     if old:
         backup(db.databaseName())
@@ -61,9 +66,10 @@ def upgrade(db, script, project):
                 if table in tables and column not in columns(db, table):
                     execute(db, 'ALTER TABLE %s ADD COLUMN %s TEXT' % (table, column))
         runScript(db, script)
-        #  measurement names
-        if 'NAME' not in columns(db, 'LINES'):
-            execute(db, 'ALTER TABLE lines ADD COLUMN NAME TEXT')
+        tables = names(db, 'SELECT name FROM sqlite_master')
+        for table, column in LATER:
+            if table in tables and column not in columns(db, table):
+                execute(db, 'ALTER TABLE %s ADD COLUMN %s TEXT' % (table, column))
         #  before the copy, which takes the project of the target
         if old:
             tables = names(db, 'SELECT name FROM sqlite_master')

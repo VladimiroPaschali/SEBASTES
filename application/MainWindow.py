@@ -7,7 +7,7 @@ from PySide6.QtCore  import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from ui import ui_SEBASTES_dockable
-import pyStereoComp, dbConnection, videoSource, measurementsdock, theme, epipolar
+import pyStereoComp, dbConnection, videoSource, measurementsdock, theme, epipolar, calibration
 from dbConnection import sqlQuote
 import numpy as ny
 import cv2
@@ -78,6 +78,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.matchMode=False
         self.pairPoints=[]
         self.markUndoHistory=[]
+        # the file, in the data folder of the deployment, of the calibration in use
+        self.calibrationName=None
         self.linkData=[]
         self.garbage=[]
         self.datadlg = None
@@ -1322,8 +1324,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return
         frame=self.frameText()
         recording=self.recordBtn.isChecked()
-        where=" WHERE deployment_ID='"+sqlQuote(self.deployment)+"'"
-        stored=self.dataDB.dbQuery("SELECT project, deployment_ID, last_opened, profile FROM deployment"+where).first()
         self.closeDeployment()# saves the frame data while Record is still on
         self.recordBtn.setChecked(False)
         try:
@@ -1332,13 +1332,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.showError()
             opened=False
         if not opened:
-            # openDeployment drops the stored profile when it can't load the new one
-            if stored[1] and self.dataDB is not None and not self.dataDB.dbQuery("SELECT deployment_ID FROM deployment"+where).first()[0]:
-                self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID, last_opened, profile) VALUES('"+
-                    "', '".join(sqlQuote(value or '') for value in stored)+"')")
+            # the profile stored before stays
             self.unloadDeployment()
             return
-        self.dataDB.dbExec("UPDATE deployment SET profile='"+sqlQuote(profile)+"'"+where)
+        self.dataDB.dbExec("UPDATE deployment SET profile='"+sqlQuote(profile)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+"'")
         frames=[str(number) for number in self.leftImageFrames]
         if frame in frames:
             self.goToIndex(frames.index(frame))
@@ -1682,14 +1679,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         try:
             conn=sqlite3.connect(pathlib.Path(dbFile).resolve().as_uri()+'?mode=ro', uri=True)
             try:
-                row=conn.execute("SELECT profile FROM deployment WHERE deployment_ID=?", (deployment,)).fetchone()
+                row=conn.execute("SELECT profile FROM deployment WHERE deployment_ID=? AND profile<>''", (deployment,)).fetchone()
             finally:
                 conn.close()
         except sqlite3.Error:
             return None
-        if row and row[0]:
-            return row[0]
-        return None
+        return row[0] if row else None
 
     def storedProject(self, dataPath, deployment):
         '''
@@ -2035,7 +2030,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if not self.loadProfile():
             QMessageBox.warning(self, "ERROR", "There's something amiss with the settings of the profile '"+self.activeProfile+
                 "'.  Have a peek! Open the deployment again to choose another profile.")
-            self.dataDB.dbExec("DELETE FROM deployment WHERE project='"+sqlQuote(self.activeProject)+"' and deployment_id='"+sqlQuote(self.deployment)+"'")
+            # only this profile is forgotten. Its row goes, as an older SEBASTES wants it, unless it alone tells the
+            # calibration (loadCalibration)
+            here="deployment_id='"+sqlQuote(self.deployment)+"'"
+            row=" WHERE "+here+" AND profile='"+sqlQuote(profile)+"'"
+            self.dataDB.dbExec("DELETE FROM deployment"+row+" AND COALESCE(calibration, '') IN ('', (SELECT calibration FROM lines WHERE "+
+                here+" AND calibration<>'' ORDER BY rowid DESC LIMIT 1))")
+            self.dataDB.dbExec("UPDATE deployment SET profile=''"+row)
             return False
         self.loadEnhancements()
 
@@ -2044,9 +2045,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return False
         #  only a profile that works is remembered: a wrong first choice is asked again
         if newProfile:
-            time_now=QDateTime().currentDateTime()
-            self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID,last_opened,profile)"+
-            " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(self.deployment)+"','"+time_now.toString()+"','"+sqlQuote(self.activeProfile)+"')")
+            time_now=self.choiceTime()
+            # there is a row already when the profile before this one could not be loaded
+            row=dbConnection.execute(self.dataDB.db, 'UPDATE deployment SET profile=?, last_opened=? WHERE deployment_id=?',
+                                     (self.activeProfile, time_now, self.deployment))
+            if not row.numRowsAffected():
+                self.dataDB.dbExec("INSERT INTO deployment (project, deployment_ID,last_opened,profile,calibration)"+
+                " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(self.deployment)+"','"+time_now+"','"+sqlQuote(self.activeProfile)+"',"+
+                self.calibrationValue()+")")
         return True
 
     def loadEnhancements(self):
@@ -2164,37 +2170,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.speciesEdited.connect(self.speciesEdited)
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
-            # load in stereo calibration
-
-            
-            # the profile dialog saves an empty CalibrationFileName when there is no calibration
-            if self.settings.get('CalibrationFileName', '').strip():
-                self.mode='stereo'
-                filename=str(self.settings['CalibrationFileName'])
-                filename=filename.strip()
-                if filename[-4:]=='.npz':
-                    self.stereoComp.mode='openCV'
-                elif filename[-4:]=='.mat':
-                    self.stereoComp.mode='matlab'
-                elif filename[-4:]=='.yml':
-                    self.stereoComp.mode='yaml'
-                else:
-                    QMessageBox.warning(self, "ERROR", filename+" is not an accepted file type.")
-                    return False
-                if QFile('../calibrations/' + filename).exists():
-                    try:
-                        State, cal = self.stereoComp.importCalData('../calibrations/' + filename)
-                    except:
-                        QMessageBox.warning(self, "ERROR", filename+ "  Has issues!!!")
-                        return False
-                else:
-                    QMessageBox.warning(self, "ERROR", filename+" Is not located in the SEBASTES calibration folder.  Please put it there.")
-                    return False
-                if not State:
-                    QMessageBox.warning(self, "ERROR", cal)
-                    return False
-            else:
-                self.mode='mono'
+            self.loadCalibration()
 
             #  try to get the camera orientations
             if 'RotateRightImage' in self.settings:
@@ -2239,6 +2215,100 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.showError()
             return
         
+    def loadCalibration(self):
+        '''
+        loadCalibration loads the calibration of the deployment: the one recorded with it, else the one of its last
+        length that has one, else the one of the profile, which is then copied to the data folder. A calibration that
+        can't be used doesn't stop the opening: the deployment opens without 3D measurements.
+        '''
+        self.stereoComp=pyStereoComp.pyStereoComp()
+        self.mode='mono'
+        self.calibrationName=None
+        # an older SEBASTES deletes the row of a deployment whose profile it can't load: the lengths still tell
+        stored=[]
+        for sql in ["SELECT calibration FROM deployment WHERE deployment_id=? AND calibration<>''",
+                    "SELECT calibration FROM lines WHERE deployment_id=? AND calibration<>'' ORDER BY rowid DESC"]:
+            query=dbConnection.execute(self.dataDB.db, sql, (self.deployment,))
+            stored.append(query.value(0) if query.next() else None)
+            query.finish()
+        name=stored[0] or stored[1]
+        folders=[self.dataPath, '../calibrations/']
+        if not name:
+            # the profile dialog saves an empty CalibrationFileName when there is no calibration
+            name=self.settings.get('CalibrationFileName', '').strip()
+            if not name:
+                return
+            folders=['../calibrations/']
+        path=next((folder+name for folder in folders if os.path.isfile(folder+name)), None)
+        try:
+            if path is None:
+                raise ValueError(name+' was not found'+(' in SEBASTES/calibrations.' if len(folders)==1 else
+                                 ' in the data folder of the deployment nor in SEBASTES/calibrations.'))
+            comp=calibration.load(path)
+        except ValueError as error:
+            QMessageBox.warning(self, "ERROR", str(error)+"\n\nThe deployment opens without 3D measurements.")
+            return
+        name=os.path.basename(path)
+        if not path.startswith(self.dataPath):
+            try:
+                name=calibration.copyTo(path, self.dataPath)
+            except OSError as error:
+                # the name of a file in the data folder means that file, which is another one
+                taken=os.path.exists(self.dataPath+name)
+                QMessageBox.warning(self, "ERROR", "Couldn't copy "+name+" to the data folder of the deployment ("+str(error)+"). "+
+                    ("The deployment opens without 3D measurements." if taken else "SEBASTES goes on with the file in SEBASTES/calibrations."))
+                if taken:
+                    return
+        self.stereoComp=comp
+        self.mode='stereo'
+        self.calibrationName=name
+        try:
+            if name!=stored[0]:
+                dbConnection.execute(self.dataDB.db, 'UPDATE deployment SET calibration=? WHERE deployment_id=?', (name, self.deployment))
+            self.markLengths()
+        except RuntimeError:
+            # a database that can't be written can still be looked at, and the next opening finds the same again
+            pass
+
+    def storedLengths(self):
+        '''
+        storedLengths returns the lengths of the deployment that have their clicks: rowid, calibration, length, the
+        positions of the two ends (X1 to Z2) and the clicks (LX1 to RY2).
+        '''
+        query=dbConnection.execute(self.dataDB.db, 'SELECT rowid, calibration, length, x1, y1, z1, x2, y2, z2, '+
+            'lx1, ly1, lx2, ly2, rx1, ry1, rx2, ry2 FROM lines WHERE deployment_id=? '+
+            'AND lx1+ly1+lx2+ly2+rx1+ry1+rx2+ry2 IS NOT NULL', (self.deployment,))
+        rows=[]
+        while query.next():
+            rows.append([None if query.isNull(i) else query.value(i) for i in range(17)])
+        return rows
+
+    def markLengths(self):
+        '''
+        markLengths makes the calibration recorded with the lengths true for the one in use: a length without one
+        whose positions it gives again is marked with it, and one marked with it whose positions it doesn't give
+        (an older SEBASTES recomputed it) loses the mark. Lengths marked with other files are left alone.
+        '''
+        rows=self.storedLengths()
+        positions, lengths=calibration.measure(self.stereoComp, [row[9:] for row in rows])
+        changes=[]
+        for row, position in zip(rows, positions):
+            rowid, mark=row[:2]
+            if mark not in (None, self.calibrationName):
+                continue
+            stored=ny.array(row[3:9], dtype=float)
+            reproduced=bool(ny.abs(stored-position).max()<=1e-6*ny.linalg.norm(position))
+            if reproduced!=(mark==self.calibrationName):
+                changes.append((self.calibrationName if reproduced else None, rowid))
+        if changes:
+            with targetlinks.transaction(self.dataDB.db):
+                for values in changes:
+                    dbConnection.execute(self.dataDB.db, 'UPDATE lines SET calibration=? WHERE rowid=?', values)
+
+    def calibrationValue(self):
+        # the calibration in use as it goes into a statement
+        return "'"+sqlQuote(self.calibrationName)+"'" if self.calibrationName else 'NULL'
+
     def makeDB(self):
         file=open('../db/Project.db.sql')
         sql_script=file.read()
@@ -3464,9 +3534,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         label=self.measurementBox.currentText()
         values=[str(v) for v in self.targetStereoData]
         self.deleteLine(self.fishTarget, label)
-        self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error)  "+
+        self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error, calibration)  "+
             "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+","+str(self.fishTarget)+",'"+label+"',"+
-            ",".join(values[3:17])+","+values[0]+","+values[2]+")")
+            ",".join(values[3:17])+","+values[0]+","+values[2]+","+self.calibrationValue()+")")
         self.currentTarget=self.fishTarget
         self.pairedTarget=True
         if self.__selectedItems:
@@ -3753,9 +3823,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                             TX = str(self.targetStereoData[14])
                             TY = str(self.targetStereoData[15])
                             TZ = str(self.targetStereoData[16])
-                            self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error)  "+
+                            self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error, calibration)  "+
                                         "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+","+str(self.currentTarget)+",'"+self.measurementBox.currentText()+"',"+LHX+","+LHY+","+LTX+","+LTY+","+RHX+","+RHY+
-                                        ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+")")
+                                        ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+","+self.calibrationValue()+")")
                             name=self.nameMeasurement(self.currentTarget, self.measurementBox.currentText())
                             self.refreshObservationLabels()
                             self.showLineChip(name, self.currentTarget)
@@ -3848,9 +3918,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                 TX = str(self.targetStereoData[14])
                                 TY = str(self.targetStereoData[15])
                                 TZ = str(self.targetStereoData[16])
-                                self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error)  "+
+                                self.dataDB.dbExec("INSERT INTO lines (project, deployment_ID,frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2, X1, Y1, Z1, X2,Y2, Z2, Length, Error, calibration)  "+
                                             "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+","+str(self.currentTarget)+",'"+self.measurementBox.currentText()+"',"+LHX+","+LHY+","+LTX+","+LTY+","+RHX+","+RHY+
-                                            ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+")")
+                                            ","+RTX+","+RTY+","+HX+","+HY+","+HZ+","+TX+","+TY+","+TZ+","+Length+","+Error+","+self.calibrationValue()+")")
                                 name=self.nameMeasurement(self.currentTarget, self.measurementBox.currentText())
                                 self.refreshObservationLabels()
                                 self.showLineChip(name, self.currentTarget)

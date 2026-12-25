@@ -311,9 +311,9 @@ class ProfileTests(unittest.TestCase):
         before = self.measure()
         self.profiles(lambda dialog: (dialog.calFilePathEdit.setText('B.npz'), dialog.reloadBtn.click()))
         self.window.recomputeBtn.trigger()
-        recomputed = float(self.rows('SELECT length FROM lines')[0][0])
-        self.assertAlmostEqual(recomputed, 2 * before, places=3)
-        self.assertAlmostEqual(self.measure(), 2 * before, places=3)
+        # the deployment keeps the calibration it was opened with first
+        self.assertAlmostEqual(float(self.rows('SELECT length FROM lines')[0][0]), before, places=3)
+        self.assertAlmostEqual(self.measure(), before, places=3)
 
     def test_reload_with_another_profile_keeps_frame_record_and_comment(self):
         self.addProfile('Second', CalibrationFileName='B.npz')

@@ -62,7 +62,7 @@ CREATE TABLE FRAME_METADATA_SETUP (
 INSERT INTO SETTING_DESCRIPTIONS (SETTING, DESCRIPTION) VALUES
     ('LeftCameraImagePath', 'Subfolder of the deployment folder that holds the left camera images, or the left camera video in video mode.'),
     ('RightCameraImagePath', 'Subfolder of the deployment folder that holds the right camera images, or the right camera video in video mode.'),
-    ('CalibrationFileName', 'Stereo calibration file in the SEBASTES/calibrations folder (.mat, .npz or .yml). Leave empty to work without 3D measurements.'),
+    ('CalibrationFileName', 'Stereo calibration file in the SEBASTES/calibrations folder (.mat, .npz or .yml). Leave empty to work without 3D measurements. A deployment takes it the first time it is opened and then keeps its own copy.'),
     ('FrameNumberIndices', 'Character positions (1-based, from-to) of the frame number in the image file names. Ignored in video mode.'),
     ('ImageTimestampType', 'Where each image time comes from: in_file_name, EXIF or none. Ignored in video mode, where the time comes from the video start time.'),
     ('ImageTimestampFormat', 'Format of the time in the file name, as a Python strftime format (or DyyyyMMdd-Thhmmss.zzz). Used with in_file_name.'),

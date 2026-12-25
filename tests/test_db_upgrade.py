@@ -74,7 +74,7 @@ class DbUpgradeTests(unittest.TestCase):
             (DEPLOYMENT, 3, 1, 'range_to_target', 10, 20, 30, 40, None, None, None, None, None),
             ('renamed folder', 3, 1, 'single_image_mark', 1, 2, None, None, None, None, None, None, None)])
         self.assertEqual(self.rows('SELECT * FROM lines'),
-                         [(PROJECT, DEPLOYMENT, 2, 2, 'length', 1, 2, 3, 4, 5, 6, 7, 8, 9.5, 10, 11, 12, 13, 14, 25.5, 0.7, None)])
+                         [(PROJECT, DEPLOYMENT, 2, 2, 'length', 1, 2, 3, 4, 5, 6, 7, 8, 9.5, 10, 11, 12, 13, 14, 25.5, 0.7, None, None)])
         self.assertEqual([row[1] for row in self.rows('PRAGMA table_info(targets)')],
                          ['PROJECT', 'DEPLOYMENT_ID', 'FRAME_NUMBER', 'TARGET_NUMBER', 'SPECIES_GROUP', 'TARGET_LINK', 'COMMENT',
                           'ANNOTATOR', 'TIME_STAMP'])

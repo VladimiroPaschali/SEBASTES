@@ -273,12 +273,12 @@ class MeasurementsDock(QDockWidget):
         for species, in speciesRows:
             if species:
                 self.knownSpecies.setdefault(speciesKey(species), species)
-        query = self.dataDB.dbQuery("SELECT l.rowid, l.name, l.frame_number, l.target_number, t.species_group, l.line_label, l.length "+
+        query = self.dataDB.dbQuery("SELECT l.rowid, l.name, l.frame_number, l.target_number, t.species_group, l.line_label, l.length, l.calibration "+
             "FROM lines l LEFT JOIN targets t ON t.deployment_id=l.deployment_id AND t.frame_number=l.frame_number AND t.target_number=l.target_number "+
             "WHERE l.deployment_id='"+deployment+"' ORDER BY l.frame_number, l.target_number")
         measurements = list(query)
         self.table.setRowCount(len(measurements))
-        for row, (rowid, name, frame, target, species, label, length) in enumerate(measurements):
+        for row, (rowid, name, frame, target, species, label, length, calibration) in enumerate(measurements):
             values = [name or '', species or '', self.number(length), int(frame)]
             for col, value in enumerate(values):
                 item = QTableWidgetItem()
@@ -291,6 +291,8 @@ class MeasurementsDock(QDockWidget):
                     item.setToolTip('Double-click to edit the observation ID. Linked observations share the same ID.')
                 else:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                if col == LENGTH:
+                    item.setToolTip('Computed with '+calibration if calibration else 'The calibration of this length was not recorded')
                 self.table.setItem(row, col, item)
             self.updateSpeciesWarning(row)
         self.table.setSortingEnabled(True)

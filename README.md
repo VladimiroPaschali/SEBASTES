@@ -88,7 +88,7 @@ SEBASTES/
 ├── db/               created on the first start
 │   ├── Application.db      projects, profiles, species, metadata groups
 │   └── Project.db.sql      template for the per-deployment data database
-└── calibrations/     stereo calibration files (create it yourself)
+└── calibrations/     stereo calibration files (create it yourself); each deployment keeps a copy of its own
 ```
 
 `db/` and `calibrations/` are not tracked by git. If you have the `db` folder from the original NOAA distribution, copy it to `SEBASTES/db` and SEBASTES uses it as is. It never overwrites existing files.
@@ -131,7 +131,7 @@ When opening a deployment, you can also click **Create Profile** in the **Select
 | ImageFileType | Video extension: `mp4`, `mov`, `m4v`, `avi`, `mkv` or `mts` | Image extension, e.g. `jpg` |
 | FrameNumberIndices | Leave empty | Character positions of the frame number in the file name (1-based, from–to) |
 | ImageTimestampType, ImageTimestampFormat, ImageTimestampStart | Leave empty | Where the image time comes from: `in_file_name` (with format and start position), `EXIF` or `none` |
-| CalibrationFileName | Calibration file name in `calibrations/`, or empty for no 3D | Same |
+| CalibrationFileName | Calibration file name in `calibrations/`, or empty for no 3D. A deployment takes it the first time it is opened and then keeps its own copy | Same |
 | RotateLeftImage, RotateRightImage | Rotation in degrees | Same |
 | SubsampleMask | Optional `x,y,width,height` area to analyse; empty for the whole image | Same |
 | CollectMetadata | Show the frame metadata panel while recording | Same |
@@ -176,7 +176,7 @@ SEBASTES creates a `data/` subfolder inside the deployment for its results.
 
 ## Stereo calibration
 
-SEBASTES does not compute calibrations. Make one with another tool and put the file in `SEBASTES/calibrations/`. Then set `CalibrationFileName` in the profile to the file name. Supported formats:
+SEBASTES does not compute calibrations. Make one with another tool and put the file in `SEBASTES/calibrations/`. Then set `CalibrationFileName` in the profile to the file name: it is the calibration a deployment gets when it is opened for the first time. Supported formats:
 
 - `.mat`: MATLAB Camera Calibration Toolbox stereo results (`Calib_Results_stereo.mat`).
 - `.npz`: OpenCV parameters saved with NumPy, with the arrays `cameraMatrixL`, `distCoeffsL`, `cameraMatrixR`, `distCoeffsR`, `R`, `T` and optionally `F`.
@@ -184,7 +184,11 @@ SEBASTES does not compute calibrations. Make one with another tool and put the f
 
 SEBASTES divides 3D coordinates, ranges and lengths by 10 after triangulation. With a calibration in millimetres (the usual case, with `T` in mm), results are therefore in **centimetres**.
 
-If `CalibrationFileName` is empty, SEBASTES works without 3D measurements: you can still mark and count fish, but not measure them.
+If `CalibrationFileName` is empty, the deployment opens without 3D measurements until you choose a calibration: you can still mark and count fish, but not measure them.
+
+The calibration belongs to the deployment. At the first opening the file is copied into the deployment's `data/` folder, and from then on that copy is used, whatever the profile or `calibrations/` hold: copy the whole deployment folder to another computer and the measurements stay the same. A file there is never overwritten (a different file with the same name is copied as `name (2)`). A calibration that is missing or can't be read doesn't stop the deployment from opening: it opens without 3D measurements. A deployment opened in more than one project has a calibration for each.
+
+Each length remembers the file it was computed with: the tooltip of its **Length** cell in the Measurements panel, and the `CALIBRATION` column of `*_lines.csv`. Older versions of SEBASTES ignore the deployment's calibration and use the profile's.
 
 ## Annotating
 
@@ -253,7 +257,7 @@ Results are written to `<deployment>/data/<project>_<deployment>.db`, a SQLite d
 | `*_frames.csv` | Recorded frames: `FRAME_TIME` is the image or video time, `TIME_STAMP` is when the frame was annotated |
 | `*_targets.csv` | Targets with species, comments and links |
 | `*_points.csv` | Marked points, with 3D position and range in stereo mode |
-| `*_lines.csv` | Measured lines, with length in stereo mode |
+| `*_lines.csv` | Measured lines, with length in stereo mode and the calibration it was computed with |
 | `*_bounding_boxes.csv` | Bounding boxes from **Create training set** |
 | `*_frame_metadata.csv` | Frame metadata |
 
