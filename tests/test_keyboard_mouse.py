@@ -93,6 +93,31 @@ class KeyboardMouseTests(unittest.TestCase):
         QTest.keyClicks(dock.table, 'sa')
         self.assertFalse(window.computeMatchBox.isChecked())
 
+    def test_a_press_on_a_control_ends_the_typing_in_a_field(self):
+        window = self.window
+        window.toggleRecord()
+        window.metadataCheckBox.setChecked(False)
+        window.spcSelDlg = type('NoChoice', (), {'exec': lambda self: 0})()
+        window.showViews()
+        window.metadataDockWidget.show()
+        field = window.metadataLineEdits[0]
+        controls = (window.spcButtons[0], window.radioBtnTags1[0], window.metadataCheckBoxes[0],
+                    window.measurementBox, window.nextFrameBtn, window.mainToolBar.widgetForAction(window.labelCheck))
+        for floating in (False, True):
+            window.metadataDockWidget.setFloating(floating)
+            for control in controls:
+                field.window().activateWindow()
+                field.setFocus()
+                QApplication.processEvents()
+                self.assertIs(QApplication.focusWidget(), field)
+                with patch.object(window, 'readImage', return_value='test-image'):
+                    QTest.mouseClick(control, Qt.LeftButton)
+                if QApplication.activePopupWidget():
+                    QApplication.activePopupWidget().close()
+                    window.activateWindow()  # off screen nothing does it when the list closes
+                QApplication.processEvents()
+                self.assertIs(QApplication.focusWidget(), window.gvLeft, (control.objectName(), floating))
+
     def test_the_keys_come_back_to_the_images(self):
         window = self.window
         window.toggleRecord()

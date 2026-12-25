@@ -123,7 +123,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                            self.radioButton2_7, self.radioButton2_8, self.radioButton2_9, self.radioButton2_10]
         self.radioBtnTags3=[self.radioButton3_1, self.radioButton3_2]
         # arrow keys step through the frames: on a focused radio button they would change the answer
-        for button in self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes:
+        for button in (self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes
+                +[self.metadataStickyBox, self.metadataCheckBox]):
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.metadataStickyBox.setEnabled(False)
         self.metadataWidgets=[self.exclusiveRadioBox1, self.exclusiveRadioBox2, self.exclusiveRadioBox3, self.metadataStickyBox, self.extraMetadataFrame]
@@ -478,6 +479,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.spacePanActive=False
         self.spaceViewingAction=None
         self.recordBtn.toggled.connect(self.stopSpacePan)
+        # a press on one of these gives the keys back to the image: what is typed in a field stops there
+        self.keysToImageWidgets=(self.spcButtons+self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes
+                +[self.metadataStickyBox, self.metadataCheckBox, self.measurementBox, self.speciesTabWidget.tabBar(),
+                  self.imageSlider, self.menuBar]
+                +self.mainToolBar.findChildren(QAbstractButton)+self.navBar.findChildren(QAbstractButton))
         # Observe releases and focus changes even if the pointer moves to the other image or a control.
         QApplication.instance().installEventFilter(self)
 
@@ -834,7 +840,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def eventFilter(self, obj, event):
         eventType=event.type()
         views=(self.gvLeft, self.gvRight)
-        if eventType == QEvent.Type.MouseButtonPress and obj is self.imageSlider:
+        if eventType == QEvent.Type.MouseButtonPress and obj in self.keysToImageWidgets:
             self.focusImage()
         if eventType in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             if event.key() == Qt.Key_Space:
@@ -3797,6 +3803,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def focusImage(self, *args):
         view=self.gvRight if self.activeGV=='Right' else self.gvLeft
         if view.window() is self:
+            # a floating panel is a window of its own: the press that called this left it active
+            self.activateWindow()
             view.setFocus()
         elif self.focusWidget() is not None:
             # detached cameras: this window takes the keys as long as no field of it holds them
