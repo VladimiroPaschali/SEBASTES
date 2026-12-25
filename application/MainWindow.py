@@ -182,7 +182,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.gridLines = {self.gvLeft:[], self.gvRight:[]}
         self.randomCellLines = {self.gvLeft:[], self.gvRight:[]}
         self.speciesInGrid=set()
-        self.gridCount=0
         self.flip= {self.gvLeft:False, self.gvRight:False}
         self.rubberBanding = False
         self.mousebits=[None, None, None]
@@ -4879,43 +4878,36 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         else:
             self.clearGridAndSave()
             
+    def gridNumber(self, gridsize):
+        '''
+        gridNumber returns the number (metadata_tag) of the grid of this size on the frame on screen and True, or the
+        next free number and False.
+        '''
+        query=self.dataDB.dbQuery("SELECT metadata_tag, metadata_type, metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
+        " AND metadata_group='CountingGridInformation' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+        rows=[(int(tag), kind, value) for tag, kind, value in query]
+        # the lowest: older versions could store a size twice
+        same=[number for number, kind, value in rows if kind=='GridSize' and value==gridsize]
+        if same:
+            return min(same), True
+        return max([number for number, kind, value in rows], default=0)+1, False
+
     def showGrid(self):
         if self.activeGV=='Right':# figure out which gv is up
             gvObj=self.gvRight
         else:
             gvObj=self.gvLeft
-        # check to see if we already have data with a grid here
-        query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-        " AND metadata_group='CountingGridInformation' AND metadata_tag='1' AND metadata_type='GridSize' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-        gridsize=query.first()[0]# we may have an existing grid we collected data with
-        if not gridsize:# first grid in this frame
-            self.randomCell=None
-            self.gridCount=1
-            gridsize=self.gridSetup['GridSize']
-        else: # get random square previously used
-            if gridsize==self.gridSetup['GridSize']:# if grid size is same, reload previous grid
-                query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-                " AND metadata_group='CountingGridInformation' AND metadata_tag='1' AND metadata_type='RandomCell' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                randomCell, =query.first()
-                if randomCell in (None, 'None'):
-                    self.randomCell=None
-                else:
-                    self.randomCell=int(randomCell)
-                query=self.dataDB.dbQuery("SELECT metadata_tag FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-                " AND metadata_group='CountingGridInformation' AND metadata_type='GridSize' AND metadata_value='"+gridsize+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                self.gridCount=int(query.first()[0])
-            else:
-                # this is a new grid with a different size!
-                self.randomCell=None
-                query=self.dataDB.dbQuery("SELECT metadata_tag FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-                " AND metadata_group='CountingGridInformation' AND deployment_id='"+sqlQuote(self.deployment)+"' GROUP BY metadata_tag")
-                grids=[]
-                for grid,  in query:
-                    grids.append(int(grid))
-                self.gridCount=max(grids)+1
-                gridsize=self.gridSetup['GridSize']
-                self.speciesInGrid=set()
-                
+        # a grid of this size used before on the frame comes back with its random square
+        gridsize=self.gridSetup['GridSize']
+        number, stored=self.gridNumber(gridsize)
+        self.randomCell=None
+        if stored:
+            query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
+            " AND metadata_group='CountingGridInformation' AND metadata_tag='"+str(number)+"' AND metadata_type='RandomCell' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+            randomCell, =query.first()
+            if randomCell not in (None, 'None'):
+                self.randomCell=int(randomCell)
+
         x=gvObj.imgPixmap.width()
         y=gvObj.imgPixmap.height()
         if gridsize=='1x2':# vertical slip in two
@@ -5071,13 +5063,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.randomCellLines[gvObj] = randBoxObj
         
     def writeGridDetailsToMetadata(self):
-        # check to see if this size grid is already in
-        query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-        " AND metadata_group='CountingGridInformation' AND metadata_tag='1' AND metadata_type='GridSize' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-        gridsize=query.first()[0]# we may have an existing grid we collected data with
-        if gridsize==self.gridSetup['GridSize']:# this size grid already exists for this frame, update species list?
+        number, stored=self.gridNumber(self.gridSetup['GridSize'])
+        if stored:# this size grid already exists for this frame, update species list?
             query=self.dataDB.dbQuery("SELECT metadata_value FROM FRAME_METADATA WHERE frame_number="+self.frameText()+\
-            " AND metadata_group='CountingGridInformation' AND metadata_tag='1' AND metadata_type='SpeciesInGrid' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+            " AND metadata_group='CountingGridInformation' AND metadata_tag='"+str(number)+"' AND metadata_type='SpeciesInGrid' AND deployment_id='"+sqlQuote(self.deployment)+"'")
             spc_list=query.first()[0].split(";")# we may have an existing grid we collected data with
             for spc in spc_list:
                 if spc:
@@ -5085,23 +5074,23 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             # update species list if user added more counts
             self.dataDB.dbExec("UPDATE FRAME_METADATA SET metadata_value = '"+sqlQuote(";".join(self.speciesInGrid))+"' WHERE frame_number="+self.frameText()+\
             " AND metadata_group = 'CountingGridInformation'"+
-             "AND metadata_type='SpeciesInGrid' AND metadata_tag='"+str(self.gridCount)+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+             "AND metadata_type='SpeciesInGrid' AND metadata_tag='"+str(number)+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
         else: # new grid, need to write everything
             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project,deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
-                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(self.gridCount)+"','GridSize','"+
+                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(number)+"','GridSize','"+
                                 self.gridSetup['GridSize']+"','"+sqlQuote(self.annotator)+"')")
             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project,deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
-                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(self.gridCount)+"','SpeciesInGrid','"+
+                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(number)+"','SpeciesInGrid','"+
                                 sqlQuote(";".join(self.speciesInGrid))+"','"+sqlQuote(self.annotator)+"')")
             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project,deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
-                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(self.gridCount)+"','RandomCell','"+
+                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(number)+"','RandomCell','"+
                                 str(self.randomCell)+"','"+sqlQuote(self.annotator)+"')")
             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project,deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
-                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(self.gridCount)+"','CameraUsed','"+
+                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(number)+"','CameraUsed','"+
                                 self.activeGV+"','"+sqlQuote(self.annotator)+"')")
             vals=self.gridSetup['GridSize'].split('x')
             self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value, annotator)"+
-                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(self.gridCount)+"','ScalingFactor','"+
+                                " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+",'CountingGridInformation','"+str(number)+"','ScalingFactor','"+
                                 str(int(vals[0])*int(vals[1]))+"','"+sqlQuote(self.annotator)+"')")
 
     def clearGridData(self):

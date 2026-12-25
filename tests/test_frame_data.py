@@ -233,6 +233,32 @@ class FrameDataTests(unittest.TestCase):
         self.assertEqual(self.rows(species % 0), [['Fish']])
         self.assertEqual(self.rows(species % 1), [['']])
 
+    def test_a_grid_size_used_again_on_a_frame_keeps_its_number_cell_and_species(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=True, PersistentGrid=True, CellBoundary=False)
+        self.record()
+        with patch('random.randrange', return_value=0):
+            window.gridCheck.setChecked(True)
+            self.click()
+            window.gridCheck.setChecked(False)
+            window.gridSetup['GridSize'] = '3x3'
+            window.gridCheck.setChecked(True)
+            self.click(x=90)
+            # a species not saved yet survives drawing the frame again
+            self.press(Qt.Key_Escape)
+            window.gridCheck.setChecked(False)
+        window.changeFrame(1)
+        window.changeFrame(0)
+        with patch('random.randrange', return_value=3):
+            window.gridCheck.setChecked(True)
+            window.changeFrame(1)
+        self.assertEqual(self.rows("SELECT metadata_tag,metadata_type,metadata_value FROM FRAME_METADATA WHERE frame_number=0 "
+                                   "AND metadata_type IN ('GridSize','RandomCell','SpeciesInGrid') ORDER BY 1,2"),
+                         [['1', 'GridSize', '2x2'], ['1', 'RandomCell', '0'], ['1', 'SpeciesInGrid', 'Fish'],
+                          ['2', 'GridSize', '3x3'], ['2', 'RandomCell', '0'], ['2', 'SpeciesInGrid', 'Fish']])
+
     def test_an_annotator_question_that_is_cancelled_is_asked_again(self):
         window = self.window
         window.annotator = None
