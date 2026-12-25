@@ -3764,15 +3764,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.countInFrameLabel.setText(countstr)
 
     def clearValues(self):
-        if self.metadataCheckBox.isChecked():
-            if not self.metadataStickyBox.isChecked():# reset the boxes
-                self.clearAutoExclusiveRadioBtnBoxes()
-                for box in self.metadataCheckBoxes:
-                    if not box.isHidden():
-                        box.setChecked(False)
-            for box in self.metadataLineEdits:
+        if not self.metadataStickyBox.isChecked():# reset the boxes
+            self.clearAutoExclusiveRadioBtnBoxes()
+            for box in self.metadataCheckBoxes:
                 if not box.isHidden():
-                    box.setText('')
+                    box.setChecked(False)
+        for box in self.metadataLineEdits:
+            if not box.isHidden():
+                box.setText('')
 
     def clearSpeciesSelection(self):
         for btn in self.spcButtons:

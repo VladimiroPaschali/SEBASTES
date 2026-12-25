@@ -156,6 +156,17 @@ class FrameDataTests(unittest.TestCase):
         window.changeFrame(1)
         self.assertIn(['Rock', 'Checked'], self.metadata(0))
 
+    def test_values_do_not_move_to_the_next_frame_when_metadata_are_not_collected(self):
+        window = self.window
+        self.loadMetadata('Seabed', FIELDS)
+        self.record()
+        self.fill()
+        window.metadataCheckBox.setChecked(False)
+        window.changeFrame(1)
+        window.metadataCheckBox.setChecked(True)
+        window.changeFrame(0)
+        self.assertEqual(self.metadata(1), [['Depth', ''], ['Kelp', 'Unchecked'], ['Note', ''], ['Reef', 'Unchecked']])
+
     def test_each_profile_shows_its_own_fields(self):
         self.loadMetadata('Small', [('CheckBox', 'Biota', 'Kelp'), ('LineEdit', 'Numbers', 'Depth')])
         self.loadMetadata('Seabed', FIELDS + [('ExclusiveRadioBox3', 'Trawl', 'Yes')])
