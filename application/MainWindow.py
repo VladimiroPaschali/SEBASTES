@@ -1931,6 +1931,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.closeDataWindow()
             # the next deployment can ask it to refresh before it has its database
             self.measurementsDock.setDeployment(None, None)
+            self.tracksDock.closeEditor()
             self.dataDB.dbClose()
             self.writeDatatoCSV()
             self.tracksDock.setDeployment(None)

@@ -404,9 +404,14 @@ class ClosingTests(TracksFixture):
             window.recordBtn.setChecked(False)
             open_()
             self.add(0, (20, 20, 80, 60))
+            #  a comment that is still being typed
+            dock.show()
+            dock.table.setCurrentIndex(self.cell(0, tracksdock.COMMENT))
+            dock.table.edit(dock.table.currentIndex())
+            dock.table.indexWidget(dock.table.currentIndex()).setText('hides under the rock')
             window.closeDeployment()
             self.assertEqual(files(), sorted(before + ['fish.csv', 'keyframes.csv']))
-            self.assertIn('Fish 1', (data / (name + '_fish.csv')).read_text())
+            self.assertRegex((data / (name + '_fish.csv')).read_text(), 'hides under the rock,Fish 1')
             self.assertEqual(len((data / (name + '_keyframes.csv')).read_text().splitlines()), 2)
             self.assertEqual(self.errors, [])
             #  for tearDown
