@@ -259,6 +259,32 @@ class FrameDataTests(unittest.TestCase):
                          [['1', 'GridSize', '2x2'], ['1', 'RandomCell', '0'], ['1', 'SpeciesInGrid', 'Fish'],
                           ['2', 'GridSize', '3x3'], ['2', 'RandomCell', '0'], ['2', 'SpeciesInGrid', 'Fish']])
 
+    def test_species_stay_with_their_grid_when_another_size_is_chosen(self):
+        window = self.window
+        show = lambda view: view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
+        patch.object(window, 'readImage', side_effect=show).start()
+        window.gridSetup.update(GridSize='2x2', RandomizeCell=True, CellBoundary=False)
+
+        def choose(dialog):
+            dialog.gridSizeBox.setCurrentText('3x3')
+            dialog.okBtn.click()
+            return dialog.result()
+
+        for frame, persistent in enumerate((False, True)):
+            window.gridSetup.update(GridSize='2x2', PersistentGrid=persistent)
+            window.changeFrame(frame)
+            if not window.recordBtn.isChecked():
+                self.record()
+            with patch('random.randrange', return_value=0):
+                window.gridCheck.setChecked(True)
+            self.click()
+            with patch('random.randrange', return_value=3), patch('dialogs.gridsetupdlg.GridSetupDlg.exec', choose):
+                window.actionGrid_setup.trigger()
+            window.gridCheck.setChecked(False)
+            self.assertEqual(self.rows("SELECT metadata_type,metadata_value FROM FRAME_METADATA WHERE frame_number=%d "
+                                       "AND metadata_type IN ('GridSize','RandomCell','SpeciesInGrid') ORDER BY 1" % frame),
+                             [['GridSize', '2x2'], ['RandomCell', '0'], ['SpeciesInGrid', 'Fish']], persistent)
+
     def test_an_annotator_question_that_is_cancelled_is_asked_again(self):
         window = self.window
         window.annotator = None

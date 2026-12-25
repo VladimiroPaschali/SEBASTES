@@ -9,7 +9,8 @@ class GridSetupDlg(QDialog, ui_GridSetupDlg.Ui_gridSetupDlg):
         super(GridSetupDlg, self).__init__(parent)
         self.setupUi(self)
         self.okBtn.setDefault(True)
-        self.gridSetup=parent.gridSetup
+        # a copy: the grid on screen is saved with its own settings before the new ones apply
+        self.gridSetup=dict(parent.gridSetup)
         self.okBtn.clicked.connect(self.exit)
         self.cancelBtn.clicked.connect(self.cancel)
         self.gridlineColorBtn.clicked.connect(self.getColor)

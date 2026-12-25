@@ -1283,6 +1283,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         from dialogs import gridsetupdlg
         dlg=gridsetupdlg.GridSetupDlg(self)
         if dlg.exec():
+            if self.speciesInGrid:
+                # counted in the grid on screen, not in the one of the new size
+                self.writeGridDetailsToMetadata()
+                self.speciesInGrid=set()
             self.gridSetup=dlg.gridSetup
             if self.recordBtn.isChecked():
                 self.__changeImage()
