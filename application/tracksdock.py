@@ -666,7 +666,7 @@ class TracksDock(QDockWidget):
                                      self.window.annotator,
                                      lambda video, fish, here: self.confirmImport(Path(path).name, video, fish, here))
             if count == 0:
-                return 'Nothing imported: the fish of the file are already here.'
+                return 'Nothing imported: the file has no new fish.'
             if count:
                 return f'Imported {count} fish.'
         self.edit(importFile)

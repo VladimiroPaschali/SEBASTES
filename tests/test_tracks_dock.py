@@ -296,6 +296,20 @@ class MeasurementTests(TracksFixture):
         self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks ORDER BY track_id'),
                          [('Seen', 'Fish'), ('Fish 1', 'Fish'), ('Fish 2', '')])
         self.assertEqual(self.rows(tracksdock.SPECIES), ['Fish', 'Fish', 'not identified'])
+        #  a fish that has an identity already: its other measurements share the name
+        self.add(0, (20, 100, 80, 140))
+        window.dataDB.dbExec('INSERT INTO targets (project,deployment_id,frame_number,target_number,species_group,'
+                             "fish_name) VALUES ('p','Diver''s deployment',0,2,'Fish','Fish 3')")
+        self.line(0, 2, 50)
+        main.SEBASTES.nameMeasurement(window, 2, 'length')
+        self.assertEqual(self.stored('SELECT species_group FROM tracks WHERE track_id=4'), ['Fish'])
+        #  one undo step each, which leaves the names
+        window.recordBtn.trigger()
+        QTest.keyClick(window, Qt.Key_T)
+        QTest.keyClick(window.gvLeft, Qt.Key_Z, Qt.ControlModifier)
+        self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks WHERE track_id=4'), [('Fish 3', '')])
+        QTest.keyClick(window.gvLeft, Qt.Key_Y, Qt.ControlModifier)
+        self.assertEqual(self.stored('SELECT species_group FROM tracks WHERE track_id=4'), ['Fish'])
         self.assertEqual(self.errors, [])
 
     def test_a_rename_in_the_measurements_panel_reaches_the_track(self):

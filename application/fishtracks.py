@@ -190,7 +190,7 @@ class TrackStore:
         query = execute(self.db, '''SELECT t.species_group FROM lines l
             JOIN targets t USING (deployment_id, frame_number, target_number)
             WHERE l.deployment_id=? AND l.name=?
-            AND t.species_group NOT IN (\'\', \'SceneMeasurement\', \'SceneRange\')
+            AND t.species_group NOT IN ('', 'SceneMeasurement', 'SceneRange')
             ORDER BY l.frame_number, l.target_number''', (self.deployment, name))
         return query.value(0) if query.next() else ''
 
