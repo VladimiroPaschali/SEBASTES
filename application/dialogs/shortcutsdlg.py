@@ -75,7 +75,9 @@ class ShortcutsDlg(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 14)
         layout.setSpacing(12)
-        columns = QHBoxLayout()
+        content = QWidget()
+        columns = QHBoxLayout(content)
+        columns.setContentsMargins(0, 0, 0, 0)
         columns.setSpacing(36)
         for names in self.COLUMNS:
             column = QVBoxLayout()
@@ -87,12 +89,18 @@ class ShortcutsDlg(QDialog):
                 column.addSpacing(10)
             column.addStretch(1)
             columns.addLayout(column, 1)
-        layout.addLayout(columns)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        layout.addWidget(scroll)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
-        # without this the window opens no taller than 2/3 of the screen, with rows cut off
-        self.resize(self.sizeHint())
+        # as big as its rows; on a small screen, less its title bar, they scroll
+        size = content.sizeHint() + self.sizeHint() - scroll.sizeHint()
+        size += QSize(scroll.verticalScrollBar().sizeHint().width(), 0)
+        self.resize(size.boundedTo(self.screen().availableSize() - QSize(0, 40)))
 
     def groupHeading(self, name):
         heading = QLabel(name.upper())
