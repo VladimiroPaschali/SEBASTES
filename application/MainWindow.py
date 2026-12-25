@@ -21,6 +21,7 @@ import json
 import bisect
 import random
 import sqlite3
+from contextlib import closing
 import annotationundo
 import csvexport
 import dbupgrade
@@ -5111,15 +5112,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         dataFolder=self.sourcePath.path() + '/' + self.deployment + '/' + "data" + '/'
         inUse=[]
         try:
-            conn = sqlite3.connect(self.dataPath + self.activeProject+'_' + self.deployment+'.db')
-            for table in ['frames', 'targets', 'points', 'lines', 'bounding_boxes', 'frame_metadata']:
-                filename=self.activeProject+'_' + self.deployment+'_'+table+'.csv'
-                try:
-                    csvexport.writeQuery(conn, "SELECT * FROM "+table+" WHERE  deployment_id='"+sqlQuote(self.deployment)+"'",
-                            dataFolder+filename, {'NAME': 'obs_id', 'name': 'obs_id'} if table=='lines' else {})
-                except PermissionError:
-                    inUse.append(filename)
-            conn.close()
+            with closing(sqlite3.connect(self.dataPath + self.activeProject+'_' + self.deployment+'.db')) as conn:
+                for table in ['frames', 'targets', 'points', 'lines', 'bounding_boxes', 'frame_metadata']:
+                    filename=self.activeProject+'_' + self.deployment+'_'+table+'.csv'
+                    try:
+                        csvexport.writeQuery(conn, "SELECT * FROM "+table+" WHERE  deployment_id='"+sqlQuote(self.deployment)+"'",
+                                dataFolder+filename, {'NAME': 'obs_id', 'name': 'obs_id'} if table=='lines' else {})
+                    except PermissionError:
+                        inUse.append(filename)
             # write out image adjustments as well
             imageadjustments={'left':self.gvLeft.image.getParameters(), 'right':self.gvRight.image.getParameters()}
             ny.save(dataFolder + self.deployment+'_image_adjustments', imageadjustments)

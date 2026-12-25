@@ -79,6 +79,18 @@ class DeploymentCsvTests(unittest.TestCase):
             for table in ('frames', 'points', 'bounding_boxes', 'frame_metadata'):
                 self.assertTrue((data / (name + '_' + table + '.csv')).exists(), table)
 
+    def test_the_database_is_closed_when_the_export_fails(self):
+        window = self.window
+        window.sourcePath = SimpleNamespace(path=lambda: 'missing')
+        window.dataPath = ''
+        connection = sqlite3.connect(':memory:')
+        with patch.object(main.sqlite3, 'connect', return_value=connection), \
+                patch.object(main.csvexport, 'writeQuery', side_effect=OSError('disk full')):
+            window.writeDatatoCSV()
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute('SELECT 1')
+        self.assertIn('disk full', self.errors.pop())
+
 
 if __name__ == '__main__':
     unittest.main()
