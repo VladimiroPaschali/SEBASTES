@@ -2141,19 +2141,19 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.minFr=min(min(self.leftImageFrames), min(self.rightImageFrames))
             self.maxFr=max(max(self.leftImageFrames), max(self.rightImageFrames))
             self.maxFrame.setText('/ '+str(self.maxFr))
+            # the first frame is the first of the slider: frame 0 of a video, the first image file of a folder of images.
+            # The slider goes there silently and before Record, still on from an earlier deployment, reads the frame
+            self.imageSlider.blockSignals(True)
             self.imageSlider.setMinimum(0)
             self.imageSlider.setMaximum(len(self.leftImageDict)-1)
+            self.imageSlider.setValue(0)
+            self.imageSlider.blockSignals(False)
             self.imageSlider.setSingleStep(1)
             self.recordBtn.setEnabled(True)
             self.copyBtn.setEnabled(True)
             self.setNavEnabled(True)
             self.showViews()
             self.fitNavBar()
-            # the first frame is the first of the slider: frame 0 of a video, the first image file of a folder of images.
-            # The slider goes there before Record, still on from an earlier deployment, reads the data of the frame
-            self.imageSlider.blockSignals(True)
-            self.imageSlider.setValue(self.imageSlider.minimum())
-            self.imageSlider.blockSignals(False)
             self.toggleRecord()
             self.__changeImage()
             self.playBtn.setEnabled(True)

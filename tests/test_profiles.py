@@ -145,6 +145,32 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(self.rows("SELECT frame_number, metadata_value FROM FRAME_METADATA ORDER BY frame_number"),
                          [['0', 'Unchecked'], ['2', 'Checked']])
 
+    def test_a_shorter_deployment_opened_while_recording_reads_only_its_first_frame(self):
+        window = self.window
+        db = window.appDB
+        db.dbExec("INSERT INTO FRAME_METADATA_SETUP VALUES('NoMetadata','Reef','Biota','','CheckBox',1)")
+        db.dbExec("UPDATE PROFILE_SETTINGS SET value='Yes' WHERE setting='CollectMetadata'")
+        longer = self.deploymentPath
+        shorter = longer[:-1] + 'E'
+        for side in ('left', 'right'):
+            os.makedirs(shorter + '/' + side)
+            for number in range(2):
+                cv2.imwrite(shorter + '/' + side + '/img_%03d.jpg' % number, np.zeros((200, 300, 3), np.uint8))
+        self.deploymentPath = shorter
+        self.load()
+        window.recordBtn.trigger()
+        window.goToIndex(1)
+        window.metadataCheckBoxes[0].setChecked(True)
+        self.deploymentPath = longer
+        self.load()
+        window.goToIndex(2)
+        self.deploymentPath = shorter
+        self.load()
+        self.assertFalse(window.metadataCheckBoxes[0].isChecked())
+        window.goToIndex(1)
+        self.assertEqual(self.rows("SELECT frame_number, metadata_value FROM FRAME_METADATA ORDER BY frame_number"),
+                         [['0', 'Unchecked'], ['1', 'Checked']])
+
     def test_new_profile_is_empty_and_does_not_overwrite_the_loaded_one(self):
         self.load()
         seen = []
