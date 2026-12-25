@@ -25,7 +25,7 @@ def shortcutGroups(window):
         ('Navigation', [
             ('Left / Right', 'Previous / next sampled frame (the step is the Every box)'),
             ('Ctrl+Left / Right', 'Previous / next frame'),
-            (shortcutText(window.playKey), 'Play or pause (over an image: a tap, holding it with the mouse pans)'),
+            (shortcutText(window.playKey), 'Play or pause (over an image: a tap outside Record; holding it with the mouse pans)'),
             (shortcutText(window.actionLoad), 'Open a deployment'),
             ('Enter', 'In the Frame box: go to the frame typed there'),
             ('Click', 'Timeline: go to that frame. Measurements panel: go to the frame of a row and show its fish'),
