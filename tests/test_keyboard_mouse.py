@@ -71,6 +71,17 @@ class KeyboardMouseTests(unittest.TestCase):
             self.assertEqual(dock.table.item(0, NAME).text(), leaveWith)
             self.assertIs(QApplication.focusWidget(), dock.table if leaveWith == 'Enter' else self.window.gvLeft)
 
+    def test_a_name_being_typed_is_saved_when_the_deployment_closes(self):
+        self.measuredFish()
+        dock = self.window.measurementsDock
+        dock.show()
+        dock.table.setFocus()
+        dock.table.editItem(dock.table.item(0, NAME))
+        QApplication.focusWidget().setText('typed')
+        #  closeDeployment does this while the database is still open
+        dock.setDeployment(None, None)
+        self.assertEqual(list(self.window.dataDB.dbQuery('SELECT name FROM lines')), [['typed']])
+
     def test_a_and_z_work_from_the_table_while_recording(self):
         window = self.window
         dock = window.measurementsDock

@@ -242,6 +242,9 @@ class MeasurementsDock(QDockWidget):
 
 
     def setDeployment(self, dataDB, deployment, projectSpecies=()):
+        if self.table.state() == QAbstractItemView.State.EditingState and QApplication.focusWidget() is not None:
+            # the name that is being typed is of the deployment that closes: it is saved, as when the cell loses the focus
+            QApplication.focusWidget().clearFocus()
         if dataDB is not self.dataDB or deployment != self.deployment:
             for field in self.columnFilters:
                 with QSignalBlocker(field):
