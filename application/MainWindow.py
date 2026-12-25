@@ -3270,6 +3270,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.dataDB.dbExec("DELETE FROM bounding_boxes WHERE frame_number = "+self.frameText()+" AND target_number = "+str(boxTarget)+"  AND deployment_ID='"+sqlQuote(self.deployment)+"'")
             self.__changeImage()
             self.measurementsDock.refresh()
+            if self.showDataCheck.isChecked():
+                self.datadlg.refreshView()
                 # zoom back if there are any active targets in either frame
         self.incrementCounters()
 
@@ -3911,6 +3913,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 targetComment=dlg.comment
                 if not targetComment==None:
                     self.dataDB.dbExec("UPDATE targets SET comment = '"+sqlQuote(targetComment)+"' WHERE frame_number = "+self.frameText()+" and target_number ="+str(self.currentTarget)+"  AND deployment_ID='"+sqlQuote(self.deployment)+"'")
+                    if self.showDataCheck.isChecked():
+                        self.datadlg.refreshView()
             else:
                 QMessageBox.warning(self, "ERROR", "No Active Target!")
         except:
@@ -3993,6 +3997,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         dlg.exec()
         self.__changeImage()
         self.measurementsDock.refresh()
+        if self.showDataCheck.isChecked():
+            self.datadlg.refreshView()
     
     def changeSelectionFromTable(self, frame, target, zoom=None):
         if self.frameLocked():

@@ -329,6 +329,16 @@ class TargetLinkTests(unittest.TestCase):
             self.window.nameMeasurement(1, 'width')
         self.assertEqual(self.rows('SELECT name FROM lines'), [('Other',), ('Other',)])
 
+    def test_the_data_view_drops_a_mark_deleted_on_the_image(self):
+        window = self.window
+        self.click()
+        dialog = self.data_view()
+        window.showMeasurement(0, 1)
+        with patch.object(QMessageBox, 'warning', return_value=QMessageBox.Yes), patch.object(window, 'readImage'):
+            window.deleteSelMark()
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM targets'), [(0,)])
+        self.assertEqual(dialog.targetModel.rowCount(), 0)
+
     def test_the_species_filter_of_the_data_view_stays_when_the_data_change(self):
         for target in (1, 2, 3):
             self.add_fish(0, target, f'Fish {target}')
