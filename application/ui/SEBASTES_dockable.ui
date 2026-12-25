@@ -748,6 +748,7 @@
      <string>File</string>
     </property>
     <addaction name="actionLoad"/>
+    <addaction name="actionLoadOther"/>
     <addaction name="copyBtn"/>
     <addaction name="separator"/>
     <addaction name="actionExit"/>
@@ -2040,6 +2041,14 @@ frame</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+O</string>
+   </property>
+  </action>
+  <action name="actionLoadOther">
+   <property name="text">
+    <string>Open in Another Project…</string>
+   </property>
+   <property name="toolTip">
+    <string>Open a deployment folder and choose its project</string>
    </property>
   </action>
   <action name="actionExit">

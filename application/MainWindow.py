@@ -317,6 +317,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.actionExit.triggered.connect(self.close)
         # the triggered signal passes its checked state: loadDeployment's argument is a folder
         self.actionLoad.triggered.connect(lambda: self.loadDeployment())
+        self.actionLoadOther.triggered.connect(lambda: self.loadDeployment(askProject=True))
         self.actionProfiles.triggered.connect(self.setupProfiles)
         self.actionGUI_settings.triggered.connect(self.getGuiSettings)
         self.actionGrid_setup.triggered.connect(self.getGridSetup)
@@ -1690,6 +1691,44 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return row[0]
         return None
 
+    def storedProject(self, dataPath, deployment):
+        '''
+        storedProject returns the project a deployment was annotated in, the one whose data database is in the
+        data folder, or None when that can't be told. With more than one, it is the one that was chosen last. An older
+        SEBASTES doesn't note the choices: then it is the one with the most in it, as a wrong first choice leaves a
+        database with no marks.
+        '''
+        found={}
+        # the names of the files can't be parsed: both parts of them may have underscores
+        for project, in self.appDB.dbQuery("SELECT PROJECT FROM PROJECTS"):
+            dbFile=dataPath+project+'_'+deployment+'.db'
+            if os.path.exists(dbFile):
+                found[project]=self.recorded(dbFile)
+        if len(found)>1 and None in found.values():
+            return None
+        best=[project for project, contents in found.items() if contents==max(found.values())]
+        return best[0] if len(best)==1 and found[best[0]]!=('', 0) else None
+
+    def recorded(self, dbFile):
+        '''
+        recorded tells when the project of a data database was chosen last, '' when no choice was noted, and how much there
+        is in it: 3 marks, 2 no marks but frames that were on screen while recording, 1 nothing, 0 nothing and its first
+        opening failed. None when the file can't be read.
+        '''
+        try:
+            conn=sqlite3.connect(pathlib.Path(dbFile).resolve().as_uri()+'?mode=ro', uri=True)
+            try:
+                # an older SEBASTES has here the date of the first opening, which begins with the day of the week
+                chosen,=conn.execute("SELECT MAX(last_opened) FROM deployment WHERE last_opened GLOB '[0-9]*'").fetchone()
+                for level, tables in [(3, ['targets', 'bounding_boxes']), (2, ['frames', 'frame_metadata']), (1, ['deployment'])]:
+                    if any(conn.execute("SELECT 1 FROM "+table+" LIMIT 1").fetchone() for table in tables):
+                        return chosen or '', level
+                return '', 0
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return None
+
     def createLock(self):
         '''
         createLock makes the lock file that tells other users this deployment is open.
@@ -1811,10 +1850,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             obj.clearViewer()
         self.showWelcome()
 
-    def loadDeployment(self, deploymentPath=None):
+    def loadDeployment(self, deploymentPath=None, askProject=False):
         '''
         loadDeployment loads a deployment. The folder is asked for unless it is given (the welcome page gives the one
-        that was chosen in its list); everything else is checked the same way.
+        that was chosen in its list); everything else is checked the same way. The project is asked for only when the
+        deployment doesn't tell which one it was annotated in, or with askProject.
         '''
         if not isinstance(deploymentPath, str):
             #  get the deployment directory
@@ -1846,12 +1886,17 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             ownLocks.append(lockPath)
 
         # get projects
-        dlg=selectprojectdlg.SelectProjectDlg(self)
-        if not dlg.exec() or dlg.selectedProject==None:
-            QMessageBox.warning(self, "ERROR", "You have to select a Project to load deployment.")
-            return
-        project=dlg.selectedProject
-        projectDict=dlg.selectedProjectDict
+        project=None if askProject else self.storedProject(dataPath, deployment)
+        asked=not project
+        if project:
+            projectDict=selectprojectdlg.projectDict(self.appDB.db, project)
+        else:
+            dlg=selectprojectdlg.SelectProjectDlg(self)
+            if not dlg.exec() or dlg.selectedProject==None:
+                QMessageBox.warning(self, "ERROR", "You have to select a Project to load deployment.")
+                return
+            project=dlg.selectedProject
+            projectDict=dlg.selectedProjectDict
 
         # the profile saved with this deployment, else ask for one
         profile=self.storedProfile(dataPath+project+'_'+deployment+'.db', deployment)
@@ -1891,8 +1936,18 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             opened = False
         if opened:
             self.addRecentDeployment(deploymentPath)
+            if asked and not newProfile:
+                try:
+                    dbConnection.execute(self.dataDB.db, 'UPDATE deployment SET last_opened=? WHERE deployment_id=?', (self.choiceTime(), deployment))
+                except RuntimeError:
+                    # a database that can't be written can still be looked at: the choice is not remembered
+                    pass
         else:
             self.unloadDeployment()
+
+    def choiceTime(self):
+        # when the project or the profile of a deployment was chosen: the later of two comes after in alphabetical order too (storedProject)
+        return datetime.now(timezone.utc).strftime(self.timestamp_format+'.%f')
 
     def openDeployment(self, profile, newProfile):
         '''

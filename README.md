@@ -144,7 +144,7 @@ Frame metadata are extra fields recorded per frame, such as habitat type. Groups
 
 ### 4. Project
 
-Open **Settings > Create New Project...**, or click **Create Project** in the project list that appears when you load a deployment. Give the project a name and pick its species collection and metadata group.
+Open **Settings > Create New Project...**, or click **Create Project** in the project list that appears the first time you open a deployment. Give the project a name and pick its species collection and metadata group.
 
 In the **Create a new project** dialog, click **Create Species Collection** to create a collection without leaving project setup. Enter a collection name and description, use **Insert**, **Edit** and **Delete** to set up its species (up to 30), then click **Save changes**. Each species has a name, description, button color and optional sort order, using the same species editor as **Settings > Profiles...**. The saved collection is selected automatically in the project. **Cancel** discards the unsaved collection and its species.
 
@@ -189,7 +189,7 @@ If `CalibrationFileName` is empty, SEBASTES works without 3D measurements: you c
 ## Annotating
 
 1. **File > Open Deployment...** (Ctrl+O, or **Open** in the toolbar, or the button on the welcome page) and select the deployment folder. Until a deployment is open, the window shows a welcome page with a photo, the first steps and the last 8 deployments you opened: double-click one, or select it and press Enter, to open it again without choosing its folder.
-2. Select the project.
+2. The first time you open a deployment, select its project. SEBASTES recognises it afterwards by the database in the `data` folder and opens the deployment without asking. To open it in another project, or to correct a wrong first choice, use **File > Open in Another Project...**: from then on it opens in that one.
 3. The first time you open a deployment, select its profile. SEBASTES remembers the profile for that deployment.
 4. Move through the frames with the bar under the images. The timeline is its top row: the ticks on it mark the frames that have a measurement (tall ticks) and the frames that have targets only (short ticks). The second row has the buttons, which do the same as the keys, the frame number (with the time in the video, `hours:minutes:seconds.hundredths`, for videos) and the sample interval and speed (**Every ... frames, offset ...**, **Speed**). In a narrow window the bar gives up the speed slider (the speed stays in its box), the time, the offset and then the sample interval; while recording, when there is no room for both, the speed goes before the sample interval:
    - **Right / Left arrow**, or the `<<` and `>>` buttons: go to the next or the previous frame of the sample, the frames that are a multiple of **Every ... frames** plus the offset. From a frame that is not in the sample, Right goes to the first sample frame after it and Left to the last one before it.

@@ -7,6 +7,15 @@ from dialogs.ui import  ui_SelectProjectDlg
 from dbConnection import execute
 
 
+def projectDict(db, name):
+    '''The row of PROJECTS of a project, active or not; empty when there is none.'''
+    query=execute(db, "SELECT PROJECT, DATABASE_PATH, SPECIES_COLLECTION, METADATA_GROUP FROM PROJECTS WHERE PROJECT=?", [name])
+    if not query.next():
+        return {}
+    return {'project':query.value(0), 'database_path':query.value(1),
+        'species_collection':query.value(2), 'metadata_group':query.value(3)}
+
+
 class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
     def __init__(self, parent):
         super(SelectProjectDlg, self).__init__(parent)
@@ -49,11 +58,7 @@ class SelectProjectDlg(QDialog, ui_SelectProjectDlg.Ui_selectProjectDlg):
     def choose(self, name):
         # read from the database: a project that is not active is not in the list
         self.selectedProject=name
-        self.selectedProjectDict={}
-        query=execute(self.appDB.db, "SELECT PROJECT, DATABASE_PATH, SPECIES_COLLECTION, METADATA_GROUP FROM PROJECTS WHERE PROJECT=?", [name])
-        if query.next():
-            self.selectedProjectDict={'project':query.value(0), 'database_path':query.value(1),
-                'species_collection':query.value(2), 'metadata_group':query.value(3)}
+        self.selectedProjectDict=projectDict(self.appDB.db, name)
         
     def createProject(self):
         from dialogs import newprojectdlg
