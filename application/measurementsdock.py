@@ -335,7 +335,12 @@ class MeasurementsDock(QDockWidget):
             self.dataDB.dbExec("UPDATE lines SET name='"+sqlQuote(name)+"' WHERE deployment_id='"+sqlQuote(self.deployment)+
                 "' AND frame_number="+str(observation[0])+" AND target_number="+str(observation[1]))
         position = self.table.verticalScrollBar().value()
+        # the refresh destroys the cell editor: Delete and the arrows must stay with the table that had them
+        focus = QApplication.focusWidget()
+        hadFocus = focus is not None and (focus is self.table or self.table.isAncestorOf(focus))
         self.refresh()
+        if hadFocus:
+            self.table.setFocus()
         self.table.verticalScrollBar().setValue(position)
         for row in range(self.table.rowCount()):
             if self.table.item(row, NAME).data(ROW_ID_ROLE) == rowId and not self.table.isRowHidden(row):

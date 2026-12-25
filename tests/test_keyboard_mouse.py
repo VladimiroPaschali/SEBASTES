@@ -54,6 +54,23 @@ class KeyboardMouseTests(unittest.TestCase):
             self.assertEqual(list(self.window.dataDB.dbQuery('SELECT target_number FROM lines')), [[str(selected)]])
             self.assertEqual(self.count('targets'), 1)
 
+    def test_a_name_edited_in_the_table_leaves_it_the_keys(self):
+        self.measuredFish()
+        dock = self.window.measurementsDock
+        dock.show()
+        for leaveWith in ('Enter', 'a click on the image'):
+            dock.table.setFocus()
+            dock.table.editItem(dock.table.item(0, NAME))
+            editor = QApplication.focusWidget()
+            editor.setText(leaveWith)
+            if leaveWith == 'Enter':
+                QTest.keyClick(editor, Qt.Key_Return)
+            else:
+                self.window.gvLeft.setFocus()
+            QApplication.processEvents()
+            self.assertEqual(dock.table.item(0, NAME).text(), leaveWith)
+            self.assertIs(QApplication.focusWidget(), dock.table if leaveWith == 'Enter' else self.window.gvLeft)
+
     def test_the_keys_come_back_to_the_images(self):
         window = self.window
         window.toggleRecord()
