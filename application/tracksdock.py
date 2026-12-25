@@ -139,6 +139,7 @@ class TracksDock(QDockWidget):
         self.store = None
         self.selected = None        # track id
         self.lastClosed = None
+        self.newSpecies = ''        # of the fish drawn next, chosen with no fish selected
         self.drawing = False
         self.sized = False
         self.syncing = False        # the table is being changed here, not by the user
@@ -518,10 +519,8 @@ class TracksDock(QDockWidget):
         return done
 
     def add(self, box):
-        species = self.checkedSpecies()
-
         def add(store):
-            self.selected = store.add(self.frame(), box, species, annotator=self.window.annotator).id
+            self.selected = store.add(self.frame(), box, self.newSpecies, annotator=self.window.annotator).id
         self.edit(add)
 
     def setBox(self, box):
@@ -618,21 +617,29 @@ class TracksDock(QDockWidget):
 
     def checkSpecies(self):
         '''
-        checkSpecies checks the species button of the selected fish, none when it has no button.
+        checkSpecies checks the species button of the selected fish, without one that of the next fish.
         '''
         track = self.track()
-        if track:
-            for button in self.window.spcButtons:
-                button.setChecked(bool(track.species) and not button.isHidden() and button.text() == track.species)
+        species = track.species if track else self.newSpecies
+        for button in self.window.spcButtons:
+            button.setChecked(bool(species) and not button.isHidden() and button.text() == species)
 
     def speciesChosen(self):
         '''
-        speciesChosen changes the species of the selected fish to the one of the button the user checked.
+        speciesChosen takes the button the user has checked, or unchecked: it is the species of the selected fish,
+        without one that of the next fish.
         '''
-        track = self.track()
-        if self.drawing and track and self.checkedSpecies() != track.species:
-            species = self.checkedSpecies()
-            self.edit(lambda store: store.setSpecies(track, species))
+        if not self.drawing:
+            return
+        track, species = self.track(), self.checkedSpecies()
+        if track is None:
+            self.newSpecies = species
+        elif species != track.species:
+            def change(store):
+                store.setSpecies(track, species)
+                if not species:
+                    return f'{track.name}: species removed.'
+            self.edit(change)
 
     #  Draw mode
 
@@ -653,6 +660,7 @@ class TracksDock(QDockWidget):
         else:
             self.overlay.cancel()
             self.noteTimer.stop()
+            self.newSpecies = ''
             window.gvLeft.updatePanCursor()
             window.speciesDockWidget.hide()
             window.clearSpeciesSelection()

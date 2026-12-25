@@ -419,6 +419,16 @@ class DrawTests(TracksFixture):
         dock.select(1)
         self.assertTrue(other.isChecked())
         self.assertFalse(fish.isChecked())
+        #  a second click takes the species of the selected fish away, and says so
+        QTest.qWait(300)
+        QTest.mouseClick(other, Qt.LeftButton)
+        self.assertEqual(window.statusBar.currentMessage(), 'Fish 1: species removed.')
+        #  the species of the next fish is the one chosen with no fish selected, not that of the last selected one
+        self.view.setFocus()
+        self.key(Qt.Key_Escape)
+        self.assertTrue(fish.isChecked())
+        self.drag((150, 100), (250, 160))
+        self.assertEqual(self.stored('SELECT species_group FROM tracks ORDER BY track_id'), ['', 'Fish'])
 
     def test_space_and_drag_pans_while_drawing_and_a_tap_still_plays(self):
         window, view = self.window, self.view

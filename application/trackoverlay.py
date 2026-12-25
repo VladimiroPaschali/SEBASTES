@@ -210,7 +210,7 @@ class TrackOverlay(QObject):
                 if not selected:
                     self.labels[track.id] = rect
         if drag and not drag['box']:
-            checked = dock.color(dock.checkedSpecies())
+            checked = dock.color(dock.newSpecies)
             for pen in (QPen(QColor(0, 0, 0, 150), 4), QPen(checked, 2)):
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
