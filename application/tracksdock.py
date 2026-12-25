@@ -223,10 +223,9 @@ class TracksDock(QDockWidget):
         buttons.addWidget(self.countLabel)
         self.menuButton = QToolButton()
         self.menuButton.setText('…')
-        self.menuButton.setToolTip('Import, filter')
+        self.menuButton.setToolTip('The selected fish, import, filter')
         menu = QMenu(self.menuButton)
-        menu.addAction(self.importAction)
-        menu.addAction(self.onlyAction)
+        menu.aboutToShow.connect(lambda: self.fillButtonMenu(menu))
         self.menuButton.setMenu(menu)
         self.menuButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.menuButton.setStyleSheet('QToolButton::menu-indicator { image: none; }')
@@ -469,8 +468,26 @@ class TracksDock(QDockWidget):
         rowMenu is the context menu of a fish, which it selects.
         '''
         self.select(number)
-        track = self.track()
         menu = QMenu(self.table)
+        self.addFishActions(menu)
+        return menu
+
+    def fillButtonMenu(self, menu):
+        '''
+        fillButtonMenu fills the menu of the "..." button: what can be done with the selected fish, and the rest.
+        '''
+        menu.clear()
+        if self.track():
+            self.addFishActions(menu)
+            menu.addSeparator()
+        menu.addAction(self.importAction)
+        menu.addAction(self.onlyAction)
+
+    def addFishActions(self, menu):
+        '''
+        addFishActions adds to a menu what can be done with the selected fish.
+        '''
+        track = self.track()
         menu.addAction('Go to where it enters', self.goToEntry)
         uncertain = menu.addAction('Species uncertain')
         uncertain.setCheckable(True)
@@ -485,7 +502,6 @@ class TracksDock(QDockWidget):
         if not self.editable():
             for action in (uncertain, leave, delete):
                 action.setEnabled(False)
-        return menu
 
     def showContextMenu(self, position):
         index = self.table.indexAt(position)
@@ -551,7 +567,8 @@ class TracksDock(QDockWidget):
         def leave(store):
             store.close(track, frame)
             self.selected, self.lastClosed = None, track.id
-            return f'{track.name} leaves at frame {frame}. B: back to where it entered.'
+            back = ' B: back to where it entered.' if self.drawing else ''
+            return f'{track.name} leaves at frame {frame}.{back}'
         self.edit(leave)
 
     def deleteKeyframe(self):

@@ -93,7 +93,15 @@ class PanelTests(TracksFixture):
         self.assertIn('already', window.statusBar.currentMessage())
         self.assertEqual(self.rows(), ['Old one', late.name])
 
-        menu = {action.text(): action for action in dock.rowMenu(late.id).actions()}
+        #  the button next to the list has the menu of the selected fish, then Import
+        button = dock.menuButton.menu()
+        dock.select(None)
+        button.aboutToShow.emit()
+        self.assertNotIn('Species uncertain', [action.text() for action in button.actions()])
+        dock.select(late.id)
+        button.aboutToShow.emit()
+        self.assertIn('Import from fish-track-gt…', [action.text() for action in button.actions()])
+        menu = {action.text(): action for action in button.actions()}
         menu['Species uncertain'].trigger()
         self.assertEqual(self.rows(tracksdock.SPECIES)[1], 'Fish ?')
         window.imageSlider.setValue(6)

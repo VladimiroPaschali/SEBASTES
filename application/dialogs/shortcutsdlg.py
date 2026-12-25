@@ -75,6 +75,7 @@ def shortcutGroups(window):
             (shortcutText(dock.escapeAction), 'Cancel a drag, else deselect'),
             (both(dock.undoAction, dock.redoAction), 'Undo / redo'),
             ('1 - 9', 'Species of the next fish, or of the selected one'),
+            ('Right-click / …', 'In the list: uncertain, reopen, delete. The species is changed with Draw on'),
         ]))
     return groups
 
