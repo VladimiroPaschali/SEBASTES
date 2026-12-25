@@ -440,10 +440,17 @@ class FishTrackTests(unittest.TestCase):
                          (1, 'Diplodus sargus 1', 'Diplodus sargus', [5, 50], True, 'someone', '2000-01-02T03:04:05'))
         self.assertEqual((second.id, second.name, second.species, second.uncertain), (2, 'Odd_one 1', 'Odd_one', True))
         self.assertStored()
-        self.store.importFile(self.importData(), 100, ['Diplodus sargus'])
-        self.assertEqual([(t.id, t.name) for t in self.store.tracks.values()][2:],
-                         [(3, 'Diplodus sargus 2'), (4, 'Odd_one 2')])
-        self.assertEqual(self.store.undo(), 'Imported 2 fish')
+        #  the fish that are here already are skipped, and nothing is asked or added when there is no other
+        self.assertEqual(self.store.importFile(self.importData(), 100, ['Diplodus sargus'], confirm=self.fail), 0)
+        self.store.setBox(first, 5, (1, 1, 40, 40))
+        asked = []
+        self.assertIsNone(self.store.importFile(self.importData(), 100, ['Diplodus sargus'],
+                                                confirm=lambda *told: asked.append(told)))
+        self.assertEqual(asked, [('', 2, 1)])
+        self.assertEqual(len(self.store.tracks), 2)
+        self.assertEqual(self.store.importFile(self.importData(), 100, ['Diplodus sargus']), 1)
+        self.assertEqual([(t.id, t.name) for t in self.store.tracks.values()][2:], [(3, 'Diplodus sargus 2')])
+        self.assertEqual(self.store.undo(), 'Imported 1 fish')
         self.assertEqual(len(self.store.tracks), 2)
         self.assertStored()
 

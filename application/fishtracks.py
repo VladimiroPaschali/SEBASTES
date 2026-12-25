@@ -339,10 +339,11 @@ class TrackStore:
     def observations(self, name):
         return {seen for *_, seen in self.measurements(name)}
 
-    def importFile(self, path, frameCount, species, annotator=''):
+    def importFile(self, path, frameCount, species, annotator='', confirm=None):
         '''
         importFile adds the fish of a <site>.json of fish-track-gt and returns how many. species is the list of the
-        species names of the deployment.
+        species names of the deployment. A fish with the keyframes of a track that is here is skipped.
+        Before adding, confirm(video named in the file, fish in it, fish skipped) may say no: then it returns None.
         '''
         try:
             with open(path, encoding='utf-8') as f:
@@ -370,15 +371,21 @@ class TrackStore:
         known['unidentified fish'] = ''
         offset = max(self.tracks, default=0)
         used = targetlinks.used_names(self.db, self.deployment)
-        new = {}
+        new, here = {}, 0
+        existing = [track.keyframes for track in self.tracks.values()]
         for number, kind, uncertain, closed, notes, author, created, seen, boxes in sorted(fish, key=lambda one: one[0]):
             keyframes = {frame: self.repairBox(box) for frame, box in sorted(boxes.items()) if 0 <= frame < frameCount}
             if not keyframes:
+                continue
+            if keyframes in existing:
+                here += 1
                 continue
             kind = known.get(kind.lower().replace('_', ' '), kind)
             name = targetlinks.free_name(self.db, self.deployment, kind, used)
             new[offset + number] = Track(offset + number, name, kind, uncertain, closed, notes, author or annotator,
                                          created, seen, keyframes)
+        if new and confirm and not confirm(str(data.get('video') or ''), len(new) + here, here):
+            return None
         self.change(f'Imported {len(new)} fish', new)
         return len(new)
 

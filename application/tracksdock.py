@@ -4,6 +4,7 @@ edit them, and the Draw mode. The boxes on the image are in trackoverlay, the da
 '''
 
 from bisect import bisect_left
+from pathlib import Path
 from PySide6.QtCore import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
@@ -618,9 +619,28 @@ class TracksDock(QDockWidget):
 
         def importFile(store):
             count = store.importFile(path, len(self.window.leftImageFrames), self.window.speciesList,
-                                     self.window.annotator)
-            return f'Imported {count} fish.'
+                                     self.window.annotator,
+                                     lambda video, fish, here: self.confirmImport(Path(path).name, video, fish, here))
+            if count == 0:
+                return 'Nothing imported: the fish of the file are already here.'
+            if count:
+                return f'Imported {count} fish.'
         self.edit(importFile)
+
+    def confirmImport(self, name, video, fish, here):
+        '''
+        confirmImport asks before the fish are added: a file of another video of the same size and length would be
+        accepted too.
+        '''
+        box = QMessageBox(QMessageBox.Icon.Question, 'Import from fish-track-gt',
+                          f'File: {name}\nVideo named in it: {video or "none"}\n'
+                          f'Fish: {fish}, of which {here} already here (they will be skipped)\n\n'
+                          'SEBASTES can only check the size and the number of frames of the video: look at a few boxes '
+                          'afterwards.', QMessageBox.StandardButton.Cancel, self)
+        button = box.addButton('Import', QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is button
 
     #  moving around
 

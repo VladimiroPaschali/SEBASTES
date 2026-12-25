@@ -1,4 +1,5 @@
 """The Fish tracks panel: the list of the fish, the boxes on the left image and the Draw mode."""
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QHideEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QAbstractItemView, QApplication
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QFileDialog, QMessageBox
 import targetlinks
 import tracksdock
 import MainWindow as main
@@ -186,6 +187,33 @@ class PanelTests(TracksFixture):
         self.assertNotEqual(dock.table.state(), QAbstractItemView.State.EditingState)
         self.open('Another deployment')
         self.assertEqual(dock.filterEdit.text(), '')
+
+    def test_import_asks_before_adding(self):
+        fish = {'id': 1, 'species': 'Fish', 'species_uncertain': False, 'closed': False, 'notes': '',
+                'pipeline_overlay_seen': False, 'created_by': '', 'created': '',
+                'keyframes': [{'frame': 1, 'box': [10, 20, 30, 40]}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, 'site.json')
+            path.write_text(json.dumps({'video': 'site.mp4', 'frame_size': [300, 200], 'n_frames': 10,
+                                        'fish': [fish]}))
+            asked = []
+
+            def answer(text):
+                def exec_(box):
+                    asked.append((box.text(), box.defaultButton().text()))
+                    next(button for button in box.buttons() if button.text() == text).click()
+                return patch.object(QMessageBox, 'exec', exec_)
+
+            with patch.object(QFileDialog, 'getOpenFileName', return_value=(str(path), '')):
+                with answer('Cancel'):
+                    self.dock.importAction.trigger()
+                self.assertFalse(targetlinks.has_tracks(self.window.dataDB.db))
+                with answer('Import'):
+                    self.dock.importAction.trigger()
+        self.assertEqual(self.rows(), ['Fish 1'])
+        self.assertIn('site.mp4', asked[0][0])
+        self.assertIn('Cancel', asked[0][1])
+        self.assertEqual(self.errors, [])
 
     def test_the_panel_is_read_only_while_recording(self):
         window, dock = self.window, self.dock
