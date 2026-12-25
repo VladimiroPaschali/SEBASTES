@@ -4808,8 +4808,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.dataDB.dbExec("INSERT INTO frames (project, deployment_ID, frame_number, frame_time, comment, annotator, time_stamp)"+
                     " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(self.deployment)+"',"+self.frameText()+",'"+self.dtString+"','"+sqlQuote(comment)+"','"+sqlQuote(current_tators)+"','"+dt.strftime(self.timestamp_format)+"')")
             if self.metadataCheckBox.isChecked():
-                # now we write metadata
-                self.dataDB.dbExec("DELETE FROM FRAME_METADATA WHERE frame_number="+self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND deployment_ID='"+sqlQuote(self.deployment)+"'")
+                # now we write metadata: what the panel has no field for stays
+                types="','".join(sqlQuote(metadataType) for metadataType in self.metadataTypesDict.values())
+                self.dataDB.dbExec("DELETE FROM FRAME_METADATA WHERE frame_number="+self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type IN ('"+types+
+                    "') AND deployment_ID='"+sqlQuote(self.deployment)+"'")
                 if 'ExclusiveRadioBox1' in self.metadataTypesDict:
                     for rBtn in self.radioBtnTags1:
                         if rBtn.isChecked():

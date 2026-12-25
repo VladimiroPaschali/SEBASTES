@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent
 
 import test_annotation_undo as annotation_fixture
+from dbConnection import execute
 
 
 FIELDS = [('ExclusiveRadioBox1', 'Bottom', 'Sand'), ('ExclusiveRadioBox1', 'Bottom', 'Rock'),
@@ -138,6 +139,19 @@ class FrameDataTests(unittest.TestCase):
         window.changeFrame(0)
         window.changeFrame(1)
         self.assertEqual(self.metadata(0), saved)
+
+    def test_what_has_no_field_in_the_panel_stays_when_its_frame_is_recorded(self):
+        window = self.window
+        self.loadMetadata('Seabed', FIELDS)
+        for kind, tag in (('Check Box', 'Trawlable'), ('Biota', 'Kelp')):
+            execute(window.dataDB.db, "INSERT INTO FRAME_METADATA VALUES(?,?,0,'Seabed',?,?,'Checked','Anna')",
+                    (window.activeProject, window.deployment, tag, kind))
+        self.record()
+        self.assertTrue(window.checkBox1_1.isChecked())
+        window.checkBox1_1.setChecked(False)
+        window.changeFrame(1)
+        self.assertEqual(self.metadata(0), [['Depth', ''], ['Kelp', 'Unchecked'], ['Note', ''], ['Reef', 'Unchecked'],
+                                            ['Trawlable', 'Checked']])
 
     def test_retained_selection_fills_only_frames_without_metadata(self):
         window = self.window
