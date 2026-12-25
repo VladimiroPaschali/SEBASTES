@@ -549,6 +549,7 @@ class TracksDock(QDockWidget):
             #  a fish has another name now, and so have its measurements
             self.window.measurementsDock.refresh()
             self.window.refreshObservationLabels()
+            self.window.renameMeasureChip()
         self.refresh()
         if isinstance(said, str):
             self.note(said)

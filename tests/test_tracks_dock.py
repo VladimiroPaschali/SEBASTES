@@ -296,6 +296,13 @@ class MeasurementTests(TracksFixture):
         window.measurementsDock.table.item(0, 0).setText('Old one')
         self.assertEqual(self.stored('SELECT fish_name FROM tracks'), ['Old one'])
         self.assertEqual(self.rows(), ['Old one'])
+        #  and a rename in the list reaches the chip of the measurement
+        window.dataDB.dbExec('INSERT INTO targets (project,deployment_id,frame_number,target_number) '
+                             "VALUES ('p','Diver''s deployment',0,0)")
+        window.showMeasureChip('Old one', 0.5, 100.0, 20.0, 0.5)
+        window.chipLine = ((0, 0), (0.5, 100.0, 20.0, 0.5))
+        dock.proxy.setData(self.cell(0, tracksdock.NAME), 'New one')
+        self.assertIn('New one', window.measureChip.text())
 
 
 class ClosingTests(TracksFixture):
