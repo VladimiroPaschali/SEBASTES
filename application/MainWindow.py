@@ -484,7 +484,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # a press on one of these gives the keys back to the image: what is typed in a field stops there
         self.keysToImageWidgets=(self.spcButtons+self.radioBtnTags1+self.radioBtnTags2+self.radioBtnTags3+self.metadataCheckBoxes
                 +[self.metadataStickyBox, self.metadataCheckBox, self.measurementBox, self.speciesTabWidget.tabBar(),
-                  self.imageSlider, self.menuBar, self.adjLeftBtn, self.adjRightBtn]
+                  self.imageSlider, self.playSpeedSlider, self.menuBar, self.adjLeftBtn, self.adjRightBtn]
                 +self.mainToolBar.findChildren(QAbstractButton)+self.navBar.findChildren(QAbstractButton))
         # Observe releases and focus changes even if the pointer moves to the other image or a control.
         QApplication.instance().installEventFilter(self)
