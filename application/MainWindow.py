@@ -3413,6 +3413,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             "VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(self.deployment)+"',"+self.frameText()+","+str(self.fishTarget)+",'"+label+"',"+
             ",".join(values[3:17])+","+values[0]+","+values[2]+")")
         self.currentTarget=self.fishTarget
+        self.pairedTarget=True
+        if self.__selectedItems:
+            # another fish was chosen while this one was marked: comments and Measure Target are for this one now
+            self.selectValueFromTable(int(self.frameText()), self.fishTarget, None)
         self.fishStep=0
         self.fishLines={}
         self.updateFishGuide()
@@ -4239,6 +4243,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.activeLine[self.gvRight]=None
             # first time measurement
             self.measureBtn.setChecked(True)
+            self.deSelect()
             self.pairedTarget=True
             self.currentTarget=t
 #            groupItems=[]

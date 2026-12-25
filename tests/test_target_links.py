@@ -315,6 +315,28 @@ class TargetLinkTests(unittest.TestCase):
         self.click(right=True, x=195)  # the tail is waited for
         self.assertEqual(measured(), 1)
 
+    def test_the_fish_just_measured_takes_over_from_the_one_chosen_meanwhile(self):
+        window = self.window
+        window.measureBtn.setEnabled(True)
+        highlighted = lambda: {target for mark, (target, view) in window.pointMarks.items() if mark.isSelected()}
+        self.click(x=30)  # fish 1, in one image only
+        self.click(shift=True, x=60)
+        self.click(right=True, x=55)
+        self.click(x=130)
+        window.selectValueFromTable(0, 1, None)  # while the tail is waited for in the right image
+        self.click(right=True, x=125)
+        self.assertEqual((window.currentTarget, highlighted()), (2, {2}))
+        with patch.object(QMessageBox, 'warning') as warning:
+            window.measureBtn.trigger()
+        warning.assert_not_called()
+        self.assertTrue(window.measureBtn.isChecked())
+        window.measureBtn.trigger()
+        # Measure Target after the head of a new fish: fish 2 does not stay highlighted with it
+        self.click(shift=True, x=200)
+        self.click(right=True, x=195)
+        window.measureBtn.trigger()
+        self.assertEqual((window.currentTarget, highlighted()), (3, {3}))
+
     def test_a_species_changed_in_the_data_view_keeps_what_is_half_done(self):
         window = self.window
         self.click(x=40)
