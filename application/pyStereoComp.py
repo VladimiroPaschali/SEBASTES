@@ -158,7 +158,9 @@ class pyStereoComp(object):
             return False,  zeros((1, 2)),  'Point too close to the image edge'
         #find point
         kernel_fish=gray_left[int(point[0, 1]-block):int(point[0, 1]+block),int(point[0, 0]-block):int(point[0, 0]+block)]
-        im_strip=gray_right[max([int(point[0, 1]-block*2), 0]):max([int(point[0, 1]+block*2), kernel_fish.shape[0]]),:]
+        # near the top edge the strip starts at the first row of the image
+        strip_top=max([int(point[0, 1]-block*2), 0])
+        im_strip=gray_right[strip_top:max([int(point[0, 1]+block*2), kernel_fish.shape[0]]),:]
         try:
             res = cv2.matchTemplate(im_strip,kernel_fish,eval('cv2.TM_CCOEFF_NORMED'))
         except:
@@ -167,7 +169,7 @@ class pyStereoComp(object):
 
         top_left_kernel=(int(point[0, 0]), int(point[0, 1]-block))
         dx=array([point[0, 0]-top_left_kernel[0], point[0, 1]-top_left_kernel[1]])
-        top_left_kernel_fit=(max_loc[0]+block,int(point[0, 1]-block*2)+ max_loc[1])
+        top_left_kernel_fit=(max_loc[0]+block,strip_top+ max_loc[1])
         point_r=zeros((1, 2))
         point_r[0, :]=array([top_left_kernel_fit[0]+dx[0], top_left_kernel_fit[1]+dx[1]])
         return True,  point_r,  max_val
