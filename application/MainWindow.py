@@ -4599,6 +4599,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.frameDataShown=self.frameText()
             # relod frame metadata
             if self.settings['CollectMetadata'].lower()=='true' or self.settings['CollectMetadata'].lower()=='yes':
+                if self.frameHasMetadata():
+                    # a retained selection fills only the frames that have none
+                    self.clearAutoExclusiveRadioBtnBoxes()
                 if 'ExclusiveRadioBox1' in self.metadataTypesDict:
                     query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
                     self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox1'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
@@ -4656,8 +4659,14 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.showError()
             
                 
+    def frameHasMetadata(self):
+        query=self.dataDB.dbQuery("SELECT COUNT(*) FROM FRAME_METADATA WHERE frame_number="+self.frameText()+
+            " AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+        return int(query.first()[0])>0
+
     def clearMetadataSelections(self):
-        if not self.metadataStickyBox.isChecked():# reset autoexclusive buttons
+        # what is stored for the frame on screen stays shown. Outside Record (also while a profile is being loaded) there is no such frame
+        if not self.metadataStickyBox.isChecked() and not (self.recordingOn and self.frameHasMetadata()):
             self.clearAutoExclusiveRadioBtnBoxes()
         
     def clearAutoExclusiveRadioBtnBoxes(self):

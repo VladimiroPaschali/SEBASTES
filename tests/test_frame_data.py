@@ -138,6 +138,24 @@ class FrameDataTests(unittest.TestCase):
         window.changeFrame(1)
         self.assertEqual(self.metadata(0), saved)
 
+    def test_retained_selection_fills_only_frames_without_metadata(self):
+        window = self.window
+        self.loadMetadata('Seabed', FIELDS)
+        self.record()
+        window.changeFrame(1)
+        window.changeFrame(0)
+        # frame 1 was saved with no bottom type
+        window.metadataStickyBox.setChecked(True)
+        window.radioButton1_2.click()
+        window.changeFrame(1)
+        self.assertFalse(window.radioButton1_2.isChecked())
+        window.changeFrame(0)
+        self.assertNotIn(['Rock', 'Checked'], self.metadata(1))
+        # unticking keeps what is stored for the frame on screen
+        window.metadataStickyBox.setChecked(False)
+        window.changeFrame(1)
+        self.assertIn(['Rock', 'Checked'], self.metadata(0))
+
     def test_each_profile_shows_its_own_fields(self):
         self.loadMetadata('Small', [('CheckBox', 'Biota', 'Kelp'), ('LineEdit', 'Numbers', 'Depth')])
         self.loadMetadata('Seabed', FIELDS + [('ExclusiveRadioBox3', 'Trawl', 'Yes')])
