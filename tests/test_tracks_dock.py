@@ -498,6 +498,10 @@ class DrawTests(TracksFixture):
         dock.select(1)
         window.changeFrame(0)
         self.assertIn('enters at frame 2', window.statusBar.currentMessage())
+        #  a timed message of the program goes away, and the hint comes back
+        window.statusBar.showMessage('Last frame.', 1)
+        QTest.qWait(50)
+        self.assertIn('enters at frame 2', window.statusBar.currentMessage())
         window.changeFrame(9)
         self.assertIn('left at frame 5', window.statusBar.currentMessage())
         self.click(200, 100)

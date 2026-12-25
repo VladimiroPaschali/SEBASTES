@@ -560,8 +560,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.statusBar.messageChanged.connect(cameraStatusBar.showMessage)
         # a menu entry under the pointer or a timed message clears the status bar: show the prompt again. Connected
         # after the camera window's bar, which would otherwise get the empty text last
-        self.statusBar.messageChanged.connect(
-                lambda text: self.updateFishGuide() if not text and self.fishGuideActive() else None)
+        self.statusBar.messageChanged.connect(lambda text: self.updateFishGuide()
+                if not text and (self.fishGuideActive() or self.tracksDock and self.tracksDock.drawing) else None)
         self.cameraResizeTimer=QTimer(self)
         self.cameraResizeTimer.setSingleShot(True)
         self.cameraResizeTimer.timeout.connect(lambda: self.fitCameraViews(onlyUnzoomed=True))
