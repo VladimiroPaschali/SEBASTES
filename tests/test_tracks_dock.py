@@ -252,8 +252,8 @@ class PanelTests(TracksFixture):
 class MeasurementTests(TracksFixture):
     def line(self, frame, target, x, name=''):
         self.window.dataDB.dbExec('INSERT INTO lines (project,deployment_id,frame_number,target_number,line_label,name,'
-            "lx1,ly1,lx2,ly2) VALUES ('p','Diver''s deployment',"
-            f"{frame},{target},'length','{name}',{x - 10},40,{x + 10},40)")
+            "lx1,ly1,lx2,ly2,rx1,ry1,rx2,ry2) VALUES ('p','Diver''s deployment',"
+            f"{frame},{target},'length','{name}',{x - 10},40,{x + 10},40,{x - 10},40,{x + 10},40)")
 
     def test_a_measurement_in_the_box_of_a_track_is_offered_its_name(self):
         window = self.window
@@ -266,6 +266,27 @@ class MeasurementTests(TracksFixture):
         self.line(1, 0, 200)
         window.imageSlider.setValue(1)
         self.assertNotEqual(window.defaultMeasurementName(0, 'length'), 'Fish 1')
+
+    def test_a_track_without_species_takes_that_of_its_measurement(self):
+        window, dock = self.window, self.dock
+        window.dataDB.dbExec('INSERT INTO targets (project,deployment_id,frame_number,target_number,species_group) '
+                             "VALUES ('p','Diver''s deployment',0,0,'Fish'),('p','Diver''s deployment',0,1,'SceneRange')")
+        #  a box drawn on a measured fish
+        self.line(0, 0, 50, 'Seen')
+        self.add(0, (20, 20, 80, 60))
+        #  a measurement that is named after a track, while recording
+        self.add(0, (150, 20, 220, 60))
+        self.add(0, (230, 20, 290, 60))
+        window.recordBtn.trigger()
+        for target, x, name in ((0, 180, 'Fish 1'), (1, 260, 'Fish 2')):
+            window.dataDB.dbExec(f'DELETE FROM lines WHERE target_number={target}')
+            self.line(0, target, x)
+            with patch.object(main.QInputDialog, 'getText', return_value=(name, True)):
+                main.SEBASTES.nameMeasurement(window, target, 'length')
+        self.assertEqual(self.stored('SELECT fish_name,species_group FROM tracks ORDER BY track_id'),
+                         [('Seen', 'Fish'), ('Fish 1', 'Fish'), ('Fish 2', '')])
+        self.assertEqual(self.rows(tracksdock.SPECIES), ['Fish', 'Fish', 'not identified'])
+        self.assertEqual(self.errors, [])
 
     def test_a_rename_in_the_measurements_panel_reaches_the_track(self):
         window, dock = self.window, self.dock

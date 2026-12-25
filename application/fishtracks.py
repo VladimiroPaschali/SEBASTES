@@ -183,6 +183,17 @@ class TrackStore:
                 found.append(((x - (x1 + x2) / 2) ** 2 + (y - (y1 + y2) / 2) ** 2, name))
         return min(found)[1] if found else None
 
+    def measuredSpecies(self, name):
+        '''
+        measuredSpecies returns the species of the measurements called name, '' when they have none.
+        '''
+        query = execute(self.db, '''SELECT t.species_group FROM lines l
+            JOIN targets t USING (deployment_id, frame_number, target_number)
+            WHERE l.deployment_id=? AND l.name=?
+            AND t.species_group NOT IN (\'\', \'SceneMeasurement\', \'SceneRange\')
+            ORDER BY l.frame_number, l.target_number''', (self.deployment, name))
+        return query.value(0) if query.next() else ''
+
     def nameFor(self, frame, target, label):
         '''
         nameFor returns the name of the track that has the middle of this line of the left image in its box, or
@@ -228,7 +239,12 @@ class TrackStore:
         box = self.repairBox(box)
         self.refuseTakenName(name)
         number = max(self.tracks, default=0) + 1
-        name = name or self.measuredName(frame, box) or self.freeName(species)
+        if not name:
+            name = self.measuredName(frame, box)
+            if name:
+                species = species or self.measuredSpecies(name)
+            else:
+                name = self.freeName(species)
         timeStamp = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
         track = Track(number, name, species, annotator=annotator, timeStamp=timeStamp, keyframes={frame: box})
         self.change(f'Fish added: {name}', {number: track})

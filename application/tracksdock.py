@@ -548,6 +548,22 @@ class TracksDock(QDockWidget):
             self.note(said)
         return done
 
+    def giveSpecies(self, name):
+        '''
+        giveSpecies is called when a measurement has got this obs_id: a track of that name without species takes that
+        of the measurement. It also works while recording, when the panel itself is read only.
+        '''
+        tracks = self.store.tracks.values() if self.store else []
+        track = next((track for track in tracks if track.name == name), None)
+        species = self.store.measuredSpecies(name) if track and not track.species else ''
+        if not species:
+            return
+        try:
+            self.store.setSpecies(track, species)
+        except Exception:
+            self.window.showError()
+        self.refresh()
+
     def add(self, box):
         def add(store):
             self.selected = store.add(self.frame(), box, self.newSpecies, annotator=self.window.annotator).id
