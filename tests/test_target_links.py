@@ -218,6 +218,42 @@ class TargetLinkTests(unittest.TestCase):
         dialog.targetModel.clear()
         dialog.deleteLater()
 
+    def data_view(self):
+        '''The Data view, open and connected as setupDeployment does it.'''
+        window = self.window
+        window.datadlg = dialog = DataViewDlg(window)
+        dialog.selectionEvent.connect(window.changeSelectionFromTable)
+        window.showDataCheck.setChecked(True)
+
+        def close():
+            window.showDataCheck.setChecked(False)
+            dialog.targetModel.clear()
+            window.datadlg = None
+            dialog.deleteLater()
+        self.addCleanup(close)
+        return dialog
+
+    def test_a_row_of_the_data_view_selects_the_fish_and_never_links_it(self):
+        window = self.window
+        self.click(x=40)
+        self.click(x=90)
+        dialog = self.data_view()
+        self.assertEqual(window.currentTarget, 2)
+        dialog.targetTable.selectRow(0)
+        self.assertEqual((window.currentTarget, window.pairedTarget), (1, False))
+        execute(self.db, 'UPDATE targets SET target_link_frame=0, target_link=2 WHERE target_number=1')
+        dialog.targetTable.selectRow(1)
+        dialog.targetTable.selectRow(0)
+        self.assertEqual(window.targetLinkLabel.text(), '0 / 2')
+        execute(self.db, 'UPDATE targets SET target_link_frame=NULL, target_link=NULL')
+        # with Link on a row is only a highlight
+        window.linkBtn.setEnabled(True)
+        window.linkBtn.trigger()
+        window.linkData = [1, 1]
+        dialog.targetTable.selectRow(1)
+        self.assertEqual(window.linkData, [1, 1])
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame IS NOT NULL'), [(0,)])
+
     def test_the_species_filter_of_the_data_view_stays_when_the_data_change(self):
         for target in (1, 2, 3):
             self.add_fish(0, target, f'Fish {target}')

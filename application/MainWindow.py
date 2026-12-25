@@ -4000,7 +4000,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                 self.gvRight.centerOnMark(self.activeMark[self.gvRight])
                             else:
                                 self.gvRight.zoomToMark(self.activeMark[self.gvRight],  zoom)
-                        
+            if self.recordBtn.isChecked() and not (self.measureBtn.isChecked() or self.fishStep or self.pairPoints):
+                # what acts on the selected fish follows the highlight
+                self.currentTarget=target
+                self.pairedTarget=all(self.activeMark.values())
+                # with Link on a pick makes a link: only the Measurements panel and the images do that
+                if not self.linkBtn.isChecked():
+                    self.pickLinkTarget(frame, target)
 
     def selectValueFromImage(self):
         self.datadlg.setSelectedRowFromData( int(self.frameText()), self.currentTarget)
@@ -4476,9 +4482,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             # same frame: the slider doesn't move, redraw here
             self.showAnnotations()
         self.changeSelectionFromTable(frame, target)
-        if self.recordBtn.isChecked() and not self.measureBtn.isChecked() and not self.fishStep and not self.pairPoints:
-            self.currentTarget=target
-            self.pairedTarget=all(self.activeMark.values())
+        if self.linkBtn.isChecked():
             self.pickLinkTarget(frame, target)
 
     def reloadData(self, annotationsOnly=False):
