@@ -319,6 +319,19 @@ class DrawTests(TracksFixture):
             QTest.mouseRelease(self.view.viewport(), Qt.LeftButton, pos=self.pos(100, 80))
         self.assertFalse(targetlinks.has_tracks(window.dataDB.db))
 
+    def test_a_key_that_changes_the_fish_drops_a_drag_first(self):
+        self.drag((40, 40), (100, 80))
+        self.drag((150, 100), (250, 160))
+        for key in (Qt.Key_N, Qt.Key_E):
+            self.dock.select(1)
+            QTest.mousePress(self.view.viewport(), Qt.LeftButton, pos=self.pos(70, 60))
+            self.move(120, 60)
+            self.key(key)
+            QTest.mouseRelease(self.view.viewport(), Qt.LeftButton, pos=self.pos(120, 60))
+        self.assertBox(0, (40, 40, 100, 80))
+        self.assertBox(0, (150, 100, 250, 160), 2)
+        self.assertEqual(self.errors, [])
+
     def test_selecting_following_and_two_quick_clicks(self):
         window, dock = self.window, self.dock
         self.drag((40, 40), (100, 80))

@@ -413,6 +413,8 @@ class TracksDock(QDockWidget):
         self.importAction.setEnabled(self.editable())
 
     def select(self, number):
+        #  what the mouse is doing was meant for the fish that was selected
+        self.overlay.cancel()
         self.selected = number
         if self.drawing:
             self.checkSpecies()
@@ -492,6 +494,7 @@ class TracksDock(QDockWidget):
         edit is the one way the tracks are changed: action(store) does it, and may return what to say about it.
         It returns False when nothing could be done.
         '''
+        self.overlay.cancel()
         if not self.editable():
             return False
         if not self.window.annotator:
