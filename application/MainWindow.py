@@ -129,6 +129,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.metadataStickyBox.setEnabled(False)
         self.metadataWidgets=[self.exclusiveRadioBox1, self.exclusiveRadioBox2, self.exclusiveRadioBox3, self.metadataStickyBox, self.extraMetadataFrame]
         self.metadataTypesDict={}
+        self.metadataDockSized=False
         self.recordEnableWidgets=[self.recomputeBtn,self.trainBtn,self.measureBtn, self.measurementBox, self.linkBtn , self.targetCommentBtn, self.frameCommentBtn,
                             self.computeMatchBox, self.actionMatchThreshold, self.stereoOnlyCheckBox, self.showDataCheck, self.editSpeciesBtn, self.gridCheck,  self.clearGridBtn,  self.delLinkBtn, self.lastFrameBtn]
         self.bboxEnableWidgets=[self.recomputeBtn,self.measureBtn, self.linkBtn,
@@ -1456,6 +1457,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.metadataCheckBox.setChecked(False)
                 self.metadataDockWidget.hide()
             self.metadataDockWidget.toggleViewAction().setEnabled(self.metadataCheckBox.isChecked())
+            # the fields of this profile: the panel is given their height when it is next shown
+            self.metadataDockSized=False
                 
             if self.metadataCheckBox.isChecked():
                 self.metadataDockWidget.setWindowTitle(self.metadataGroup)
@@ -4030,6 +4033,23 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             # not remembered: the question comes back at the next start
             self.annotator='UNID'
 
+    def sizeMetadataDock(self):
+        '''
+        sizeMetadataDock makes the Habitat panel as high as its fields need, once for a profile: a height that the
+        user gives it afterwards is kept. The species panel takes the rest of the column.
+        '''
+        dock=self.metadataDockWidget
+        if self.metadataDockSized or dock.isFloating() or self.speciesDockWidget in self.tabifiedDockWidgets(dock):
+            return
+        self.metadataDockSized=True
+        scroll=dock.widget()
+        # title bar, fields and the horizontal scroll bar that a narrow panel shows
+        height=(dock.height()-scroll.height()+scroll.widget().sizeHint().height()
+                +scroll.horizontalScrollBar().sizeHint().height())
+        # resizeDocks shares the room in proportion to the heights asked: they must add up to the height of the two
+        rest=max(1, dock.height()+self.speciesDockWidget.height()-height)
+        self.resizeDocks([dock, self.speciesDockWidget], [height, rest], Qt.Orientation.Vertical)
+
     def toggleRecord(self):
         self.markUndoHistory.clear()
         if self.deployment==None:
@@ -4065,6 +4085,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.speciesDockWidget.show()
             if self.metadataCheckBox.isChecked():
                 self.metadataDockWidget.show()
+                self.sizeMetadataDock()
             if not self.annotator:
                 self.setAnnotator()
             self.frameCommentDlg=framecommentdlg.CommentDlg(self)

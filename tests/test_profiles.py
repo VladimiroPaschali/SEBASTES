@@ -200,6 +200,33 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(window.recordBtn.isChecked())
         self.assertFalse(window.gridCheck.isChecked())
 
+    def test_the_habitat_panel_opens_as_high_as_its_fields_and_keeps_the_height_given(self):
+        window = self.window
+        for number in range(5):
+            window.appDB.dbExec("INSERT INTO FRAME_METADATA_SETUP VALUES('NoMetadata','Field%d','','','LineEdit',%d)" % (number, number))
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='Yes' WHERE setting='CollectMetadata'")
+        window.resize(1366, 700)
+        window.show()
+        self.load()
+        dock = window.metadataDockWidget
+
+        def shown():
+            window.recordBtn.trigger()
+            QApplication.processEvents()
+        shown()
+        scroll = dock.widget()
+        self.assertGreaterEqual(scroll.viewport().height(), scroll.widget().sizeHint().height())
+        window.resizeDocks([dock, window.speciesDockWidget], [120, 500], Qt.Vertical)
+        QApplication.processEvents()
+        given = dock.height()
+        shown()  # off
+        shown()
+        self.assertEqual(dock.height(), given)
+        # a deployment that is opened while recording gets the height of its fields too
+        self.load()
+        QApplication.processEvents()
+        self.assertGreaterEqual(scroll.viewport().height(), scroll.widget().sizeHint().height())
+
     def test_new_profile_is_empty_and_does_not_overwrite_the_loaded_one(self):
         self.load()
         seen = []
