@@ -190,6 +190,16 @@ class ProfileTests(unittest.TestCase):
         self.load()
         self.assertEqual(self.rows('SELECT COUNT(*) FROM lines'), [['0']])
 
+    def test_a_grid_that_is_not_persistent_is_off_after_a_reload(self):
+        window = self.window
+        window.gridSetup.update(GridSize='2x2', PersistentGrid=False, RandomizeCell=False)
+        self.load()
+        window.recordBtn.trigger()
+        window.gridCheck.setChecked(True)
+        window.reloadDeployment('First')
+        self.assertTrue(window.recordBtn.isChecked())
+        self.assertFalse(window.gridCheck.isChecked())
+
     def test_new_profile_is_empty_and_does_not_overwrite_the_loaded_one(self):
         self.load()
         seen = []

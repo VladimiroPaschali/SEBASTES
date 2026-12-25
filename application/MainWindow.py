@@ -4034,6 +4034,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.frameCommentDlg.close()
         self.recordingOn=self.recordBtn.isChecked()
         self.frameDataShown=None
+        # the images are drawn again without the grid: only a persistent one stays on
+        if not self.gridSetup['PersistentGrid']:
+            self.gridCheck.setChecked(False)
         # whatever was half done does not carry over to the other mode (or to another frame): a pair of points, a fish being marked,
         # lines being drawn, a target link, the target that was selected
         self.pairPoints=[]
