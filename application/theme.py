@@ -189,6 +189,11 @@ QLabel#measureChip[level="ok"] { background: $successBg; color: $success; }
 QLabel#measureChip[level="warn"] { background: $warningBg; color: $warning; }
 QLabel#measureChip[level="bad"] { background: $errorBg; color: $error; }
 
+QToolButton#calibrationChip { color: $textMuted; background: transparent; border: 1px solid transparent; border-radius: 4px;
+                              padding: 0 6px; }
+QToolButton#calibrationChip:hover { color: $text; background: $hover; border-color: $border; }
+QToolButton#calibrationChip[level="missing"] { color: $warning; }
+
 /* the keyboard shortcuts window (dialogs/shortcutsdlg.py) */
 QLabel#keyCap { background: $surface; color: $text; border: 1px solid $border; border-bottom-width: 2px;
                 border-radius: 4px; padding: 1px 6px; font-weight: 600; }

@@ -38,6 +38,19 @@ LAYOUT_VERSION = 1
 #  the width of the Measurements panel when no layout was saved
 MEASUREMENTS_WIDTH = 380
 
+#  the width (px) the calibration may take in the status bar, and the one below which a shortened name tells nothing
+CALIBRATION_WIDTH = 230
+CALIBRATION_MIN_WIDTH = 60
+
+#  how long (ms) a notice hides the prompt of the guided marking when the status bar has no room for both
+NOTICE_TIME = 4000
+
+#  what the status bar says at each step of the guided marking (fishStep)
+FISH_PROMPTS = ['Fish: Shift+click the head in the LEFT image (a plain click only counts the fish).',
+                'Fish: click the same point of the head in the RIGHT image. Esc cancels.',
+                'Fish: click the tail in the LEFT image. Esc keeps the fish without a length.',
+                'Fish: click the same point of the tail in the RIGHT image. Esc keeps the fish without a length.']
+
 #  how many deployments the welcome page lists as the ones opened last
 RECENT_DEPLOYMENTS = 8
 
@@ -78,8 +91,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.matchMode=False
         self.pairPoints=[]
         self.markUndoHistory=[]
-        # the file, in the data folder of the deployment, of the calibration in use
+        # the file, in the data folder of the deployment, of the calibration in use, and the one that couldn't be loaded
         self.calibrationName=None
+        self.missingCalibration=None
         self.linkData=[]
         self.garbage=[]
         self.datadlg = None
@@ -146,6 +160,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.navWidgets=[self.firstBtn, self.prevSampleBtn, self.prevFrameBtn, self.nextFrameBtn, self.nextSampleBtn, self.lastBtn]
         self.setNavEnabled(False)
         self.copyBtn.setEnabled(False)
+        self.actionCalibration.setEnabled(False)
         # the time of the frame is shown for video deployments only; the room for all its digits is kept so the controls don't move
         self.timeLabel.setContentsMargins(14, 0, 0, 0)
         self.timeLabel.setMinimumWidth(self.timeLabel.fontMetrics().horizontalAdvance('00:00:00.00')+14)
@@ -285,6 +300,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.recordBtn.toggled.connect(self.measurementsDock.setDeletionEnabled)
         # the ticks of the timeline follow the measurements
         self.measurementsDock.refreshed.connect(self.updateTimelineMarks)
+        # and the calibration says how many lengths were computed with it
+        self.measurementsDock.refreshed.connect(self.updateCalibrationChip)
         self.measurementsDock.hide()
         # the species buttons keep their size at the top of their tab: the ones without a species are hidden (setupSpcBtns)
         self.verticalLayout_3.addStretch(1)
@@ -320,6 +337,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # the triggered signal passes its checked state: loadDeployment's argument is a folder
         self.actionLoad.triggered.connect(lambda: self.loadDeployment())
         self.actionLoadOther.triggered.connect(lambda: self.loadDeployment(askProject=True))
+        self.actionCalibration.triggered.connect(lambda: self.changeCalibration())
         self.actionProfiles.triggered.connect(self.setupProfiles)
         self.actionGUI_settings.triggered.connect(self.getGuiSettings)
         self.actionGrid_setup.triggered.connect(self.getGridSetup)
@@ -706,7 +724,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def setupStatusBar(self):
         '''
-        setupStatusBar puts the mode, the annotator and the deployment at the right of the status bar. Messages
+        setupStatusBar puts the mode, the annotator, the calibration and the deployment at the right of the status bar. Messages
         (the guided fish marking uses them) stay at the left. A measurement quality chip (QLabel#measureChip) goes
         in front of the mode label: self.statusBar.insertPermanentWidget(0, chip).
         '''
@@ -727,7 +745,16 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.deploymentBox.setObjectName('deploymentBox')
         self.deploymentBox.setContentsMargins(10, 0, 10, 0)
         self.deploymentBox.setStyleSheet('color: palette(window-text);')
-        for widget in [self.modeLabel, self.annotatorBox, self.deploymentBox]:
+        # the calibration of the deployment; a click chooses another one
+        self.calibrationChip=QToolButton()
+        self.calibrationChip.setObjectName('calibrationChip')
+        # no icon: without this the button keeps the height of one, and the status bar grows when it appears
+        self.calibrationChip.setIconSize(QSize(1, 1))
+        self.calibrationChip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.calibrationChip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.calibrationChip.clicked.connect(lambda: self.changeCalibration())
+        self.calibrationChip.hide()
+        for widget in [self.modeLabel, self.annotatorBox, self.calibrationChip, self.deploymentBox]:
             bar.addPermanentWidget(widget)
         # how good the last measurement is: hidden until the first one of the session (showMeasureChip)
         self.measureChip=QLabel()
@@ -742,12 +769,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def statusMessageRoom(self):
         '''
-        statusMessageRoom is the width (px) the status bar leaves for a message: what the widgets at its right don't take
-        (with some room for the size grip and the margins).
+        statusMessageRoom is the width (px) the status bar leaves for a message: what the widgets at its right don't take,
+        with 6 px between them and 24 for the size grip, the margins and the last letter.
         '''
-        taken=sum(widget.sizeHint().width() for widget in [self.measureChip, self.modeLabel, self.annotatorBox, self.deploymentBox]
+        taken=sum(widget.sizeHint().width()+6 for widget in [self.measureChip, self.modeLabel, self.annotatorBox, self.calibrationChip, self.deploymentBox]
                   if not widget.isHidden())
-        return self.statusBar.width()-taken-45
+        return self.statusBar.width()-taken-24
 
     def updateStatusMode(self, *args):
         '''
@@ -779,6 +806,64 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.deploymentBox.setText('No deployment loaded')
             self.deploymentBox.setToolTip('')
             self.setWindowTitle('SEBASTES')
+        self.updateCalibrationChip()
+
+    def updateCalibrationChip(self):
+        '''
+        updateCalibrationChip shows in the status bar the calibration of the deployment that is open.
+        '''
+        if not getattr(self, 'deployment', None) or self.dataDB is None:
+            self.calibrationChip.hide()
+            return
+        level='ok'
+        if self.calibrationName:
+            tip=self.calibrationName
+            if os.path.isfile(self.dataPath+self.calibrationName):
+                tip+='\nCopied in the data folder of the deployment.'
+            tip+='\nClick to use another one.'
+            query=dbConnection.execute(self.dataDB.db, 'SELECT COUNT(*), TOTAL(calibration IS ?) FROM lines WHERE deployment_id=?',
+                                       (self.calibrationName, self.deployment))
+            query.next()
+            total, computed=int(query.value(0)), int(query.value(1))
+            query.finish()
+            if computed<total:
+                tip+=('\n%d of the %d lengths %s computed with it.' % (computed, total, 'was' if computed==1 else 'were') if total>1
+                      else '\nThe saved length was not computed with it.')
+        elif self.missingCalibration:
+            level='missing'
+            text='Calibration missing'
+            tip=self.missingCalibration+" couldn't be loaded.\nClick to use another one."
+        else:
+            text='No calibration'
+            tip='This deployment has no stereo calibration.\nClick to choose one.'
+        self.calibrationChip.setToolTip(tip)
+        theme.setChipLevel(self.calibrationChip, level)
+        self.calibrationChip.show()
+        if self.calibrationName:
+            self.fitCalibrationChip()
+        else:
+            self.calibrationChip.setText(text)
+
+    def fitCalibrationChip(self):
+        '''
+        fitCalibrationChip writes the name of the calibration in the status bar, in what the other widgets and the longest
+        prompt of the guided marking leave: with little room the name goes alone, elided in the middle, and with less than
+        a name needs only "Cal.", which has it in its tooltip.
+        '''
+        chip=self.calibrationChip
+        if not self.calibrationName or chip.isHidden():
+            return
+        metrics=chip.fontMetrics()
+        prompt=max(self.statusBar.fontMetrics().horizontalAdvance(text) for text in FISH_PROMPTS)
+        # without the chip, which this changes: only its padding and border (theme.py) and the two spaces Qt adds
+        room=self.statusMessageRoom()+chip.sizeHint().width()-14-2*metrics.horizontalAdvance(' ')-prompt
+        if room<CALIBRATION_MIN_WIDTH:
+            chip.setText('Cal.')
+            return
+        prefix='Calibration: ' if room>=CALIBRATION_WIDTH else ''
+        width=min(CALIBRATION_WIDTH, room)-metrics.horizontalAdvance(prefix)
+        name=metrics.elidedText(self.calibrationName, Qt.TextElideMode.ElideMiddle, width)
+        chip.setText(prefix+name.replace('&', '&&'))
 
     def refreshTheme(self):
         '''
@@ -786,6 +871,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         theme. It runs at start-up and whenever the system theme changes.
         '''
         icon=theme.icon
+        self.updateCalibrationChip()
         for action, name in [(self.actionLoad, 'open-folder'), (self.copyBtn, 'copy-images'), (self.labelCheck, 'labels'),
                 (self.showDataCheck, 'data-table'), (self.closeupCheck, 'closeup'), (self.gridCheck, 'grid'),
                 (self.measureBtn, 'measure'), (self.linkBtn, 'link'), (self.delLinkBtn, 'unlink'), (self.editSpeciesBtn, 'species'),
@@ -902,6 +988,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         elif obj is self.playBtn and event.type()==QEvent.Type.EnabledChange:
             self.playKey.setEnabled(self.playBtn.isEnabled())
             self.detachedPlayKey.setEnabled(self.playBtn.isEnabled())
+        elif obj is self.statusBar and eventType in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self.fitCalibrationChip()
         elif obj in views and eventType==QEvent.Type.Resize:
             self.cameraResizeTimer.start(0)
         return QMainWindow.eventFilter(self, obj, event)
@@ -1828,6 +1916,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.recordBtn.setEnabled(False)
         self.playBtn.setEnabled(False)
         self.copyBtn.setEnabled(False)
+        self.actionCalibration.setEnabled(False)
         self.setNavEnabled(False)
         self.imageSlider.setEnabled(True)
         for widget in self.recordEnableWidgets:
@@ -2171,6 +2260,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
             self.loadCalibration()
+            self.updateCalibrationChip()
 
             #  try to get the camera orientations
             if 'RotateRightImage' in self.settings:
@@ -2198,6 +2288,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.imageSlider.setSingleStep(1)
             self.recordBtn.setEnabled(True)
             self.copyBtn.setEnabled(True)
+            self.actionCalibration.setEnabled(True)
             self.setNavEnabled(True)
             self.showViews()
             self.fitNavBar()
@@ -2224,6 +2315,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.stereoComp=pyStereoComp.pyStereoComp()
         self.mode='mono'
         self.calibrationName=None
+        self.missingCalibration=None
         # an older SEBASTES deletes the row of a deployment whose profile it can't load: the lengths still tell
         stored=[]
         for sql in ["SELECT calibration FROM deployment WHERE deployment_id=? AND calibration<>''",
@@ -2246,7 +2338,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                  ' in the data folder of the deployment nor in SEBASTES/calibrations.'))
             comp=calibration.load(path)
         except ValueError as error:
-            QMessageBox.warning(self, "ERROR", str(error)+"\n\nThe deployment opens without 3D measurements.")
+            self.missingCalibration=name
+            QMessageBox.warning(self, "ERROR", str(error)+"\n\nThe deployment opens without 3D measurements. "+
+                "Click on the calibration in the status bar to choose another one.")
             return
         name=os.path.basename(path)
         if not path.startswith(self.dataPath):
@@ -2258,6 +2352,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 QMessageBox.warning(self, "ERROR", "Couldn't copy "+name+" to the data folder of the deployment ("+str(error)+"). "+
                     ("The deployment opens without 3D measurements." if taken else "SEBASTES goes on with the file in SEBASTES/calibrations."))
                 if taken:
+                    self.missingCalibration=name
                     return
         self.stereoComp=comp
         self.mode='stereo'
@@ -2285,25 +2380,191 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
     def markLengths(self):
         '''
-        markLengths makes the calibration recorded with the lengths true for the one in use: a length without one
-        whose positions it gives again is marked with it, and one marked with it whose positions it doesn't give
-        (an older SEBASTES recomputed it) loses the mark. Lengths marked with other files are left alone.
+        markLengths makes the calibrations recorded with the lengths true. A length loses its mark when that file doesn't
+        give its positions: an older SEBASTES recomputed it, or the file was lost and another one took its name. A length
+        without a mark gets that of the calibration in use when it gives its positions.
         '''
         rows=self.storedLengths()
-        positions, lengths=calibration.measure(self.stereoComp, [row[9:] for row in rows])
+        stored=[row[3:9] for row in rows]
+        clicks=[row[9:] for row in rows]
+        given={self.calibrationName: self.samePositions(stored, calibration.measure(self.stereoComp, clicks)[0])}
+        for name in {row[1] for row in rows}-{None, self.calibrationName}:
+            try:
+                given[name]=self.samePositions(stored, calibration.measure(calibration.load(self.dataPath+name), clicks)[0])
+            except ValueError:
+                # without its file a mark can't be checked: it stays
+                pass
         changes=[]
-        for row, position in zip(rows, positions):
-            rowid, mark=row[:2]
-            if mark not in (None, self.calibrationName):
-                continue
-            stored=ny.array(row[3:9], dtype=float)
-            reproduced=bool(ny.abs(stored-position).max()<=1e-6*ny.linalg.norm(position))
-            if reproduced!=(mark==self.calibrationName):
-                changes.append((self.calibrationName if reproduced else None, rowid))
+        for number, (rowid, mark) in enumerate(row[:2] for row in rows):
+            if mark is None or mark in given and not given[mark][number]:
+                name=self.calibrationName if given[self.calibrationName][number] else None
+                if name!=mark:
+                    changes.append((name, rowid))
         if changes:
             with targetlinks.transaction(self.dataDB.db):
                 for values in changes:
                     dbConnection.execute(self.dataDB.db, 'UPDATE lines SET calibration=? WHERE rowid=?', values)
+
+    def changeCalibration(self, fileName=None):
+        '''
+        changeCalibration gives the deployment another calibration: the given file, else one that is asked for. When
+        something saved would change with it, it asks whether to recompute that too.
+        '''
+        if self.noLoad:
+            return
+        self.stopPlay()
+        if fileName is None:
+            fileName, _=QFileDialog.getOpenFileName(self, 'Calibration of '+self.deployment, '../calibrations',
+                                                    'Stereo calibrations (*.npz *.mat *.yml)')
+            if not fileName:
+                return
+        try:
+            comp=calibration.load(fileName)
+        except ValueError as error:
+            QMessageBox.warning(self, "ERROR", str(error))
+            return
+        name=os.path.basename(fileName)
+        try:
+            lengths=self.storedLengths()
+            newLengths=calibration.measure(comp, [row[9:] for row in lengths])[1]
+            # (calibration, length saved, length with the new file) of the lengths that would change
+            changed=[(row[1], row[2], new) for row, new in zip(lengths, newLengths) if row[2] is None or round(row[2], 2)!=new]
+            # the positions can need it alone: some versions of SEBASTES recompute them and not the lengths
+            points=0 if changed else self.changedPoints(comp)
+        except Exception:
+            self.showError()
+            return
+        recompute=False
+        if changed or points:
+            if changed:
+                information, keep=self.describeChanges(name, changed, len(lengths)), 'Use for New Lengths Only'
+            else:
+                what='position of the saved target changes' if points==1 else 'positions of the %d saved targets change' % points
+                information, keep='The 3D '+what+'.', 'Use for New Targets Only'
+            recompute=self.askRecompute(name, information, keep)
+            if recompute is None:
+                return
+        try:
+            name=calibration.copyTo(fileName, self.dataPath)
+        except OSError as error:
+            QMessageBox.warning(self, "ERROR", "Couldn't copy "+name+" to the data folder of the deployment: "+str(error))
+            return
+        if name==self.calibrationName and not (changed or points):
+            # nothing was drawn again: the message there may be an earlier notice, not the prompt
+            self.updateFishGuide()
+            self.statusNotice('This calibration is already in use. ')
+            return
+        before=self.stereoComp, self.mode, self.calibrationName
+        self.stereoComp, self.mode, self.calibrationName=comp, 'stereo', name
+        try:
+            with targetlinks.transaction(self.dataDB.db):
+                dbConnection.execute(self.dataDB.db, 'UPDATE deployment SET calibration=? WHERE deployment_id=?', (name, self.deployment))
+                if recompute:
+                    self.recomputePositions()
+                else:
+                    self.markLengths()
+        except Exception:
+            self.stereoComp, self.mode, self.calibrationName=before
+            self.showError()
+            return
+        self.missingCalibration=None
+        # an undo would bring back lengths of the calibration before
+        self.markUndoHistory.clear()
+        self.clearMeasureChip()
+        self.__changeImage()
+        self.measurementsDock.refresh()
+        if self.showDataCheck.isChecked():
+            self.datadlg.refreshView()
+        self.updateCalibrationChip()
+        self.updateEpipolar()
+        notice='Calibration changed'
+        if recompute:
+            count, what=(len(lengths), 'length') if changed else (points, 'target')
+            notice+=', %d %s%s recomputed' % (count, what, '' if count==1 else 's')
+        self.statusNotice(notice+'. ')
+
+    def changedPoints(self, comp):
+        '''
+        changedPoints counts the saved stereo points that another calibration would put somewhere else.
+        '''
+        query=dbConnection.execute(self.dataDB.db, 'SELECT x, y, z, lx, ly, rx, ry FROM points WHERE deployment_id=? '+
+            'AND range IS NOT NULL', (self.deployment,))
+        rows=[]
+        while query.next():
+            rows.append([query.value(i) for i in range(7)])
+        # a point is a line whose two ends are in the same place
+        positions=calibration.measure(comp, [[lx, ly, lx, ly, rx, ry, rx, ry] for x, y, z, lx, ly, rx, ry in rows])[0]
+        return int((~self.samePositions([row[:3] for row in rows], positions[:, :3])).sum())
+
+    def samePositions(self, stored, computed):
+        '''
+        samePositions tells, for each row of numbers, whether the saved ones are the computed ones. Numbers saved as text
+        lose their last digits.
+        '''
+        stored=ny.array(stored, dtype=float).reshape(computed.shape)
+        return ny.abs(stored-computed).max(axis=1)<=1e-6*ny.linalg.norm(computed, axis=1)
+
+    def describeChanges(self, name, changed, total):
+        '''
+        describeChanges says how many of the saved lengths change with the file of that name, by how much, and what they were
+        computed with.
+        '''
+        count=len(changed)
+        if total==1:
+            text='The saved length changes'
+        else:
+            text='%d of the %d saved lengths %s' % (count, total, 'changes' if count==1 else 'change')
+        percents=[abs(new-old)/old*100 for mark, old, new in changed if old]
+        if percents:
+            low, high=round(min(percents)), round(max(percents))
+            if high==0:
+                text+=', by less than 1 %'
+            elif low==high:
+                text+=', by %d %%' % high
+            else:
+                text+=', by %d to %d %%' % (low, high) if low else ', by up to %d %%' % high
+        # a length that changes was not computed with this file, but the file made again can have the name of the old one
+        marks=['another file of the same name' if mark==name else mark for mark, old, new in changed]
+        parts=[(mark, marks.count(mark)) for mark in sorted(set(marks) - {None})]
+        if None in marks:
+            parts.append(('a calibration that was not recorded', marks.count(None)))
+        if len(parts)==1:
+            used=parts[0][0]
+        else:
+            used=['%s (%d)' % part for part in parts]
+            used=', with '.join(used[:-1])+' and with '+used[-1]
+        return text+'. '+('It was' if count==1 else 'They were')+' computed with '+used+'.'
+
+    def askRecompute(self, name, information, keepText):
+        '''
+        askRecompute asks what to do with what was saved: True to recompute it, False to keep it, None to cancel.
+        '''
+        box=QMessageBox(QMessageBox.Icon.Question, 'Calibration', 'Use '+name+' for this deployment?', parent=self)
+        box.setInformativeText(information)
+        recompute=box.addButton('Use and Recompute', QMessageBox.ButtonRole.AcceptRole)
+        keep=box.addButton(keepText, QMessageBox.ButtonRole.ActionRole)
+        cancel=box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(recompute)
+        box.setEscapeButton(cancel)
+        box.exec()
+        if box.clickedButton()==recompute:
+            return True
+        return False if box.clickedButton()==keep else None
+
+    def statusNotice(self, notice):
+        '''
+        statusNotice shows a notice before the prompt of the guided marking. Where there is no room for both the notice is
+        alone for a few seconds, then the prompt comes back.
+        '''
+        prompt=self.statusBar.currentMessage()
+        if not prompt or self.statusBar.fontMetrics().horizontalAdvance(notice+prompt)<=self.statusMessageRoom():
+            self.statusBar.showMessage(notice+prompt)
+            return
+        def promptBack():
+            if self.statusBar.currentMessage()==notice:
+                self.statusBar.showMessage(prompt)
+        self.statusBar.showMessage(notice)
+        QTimer.singleShot(NOTICE_TIME, self, promptBack)
 
     def calibrationValue(self):
         # the calibration in use as it goes into a statement
@@ -3449,14 +3710,10 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return
         self.gvLeft.setDimmed(self.fishImage()!=self.gvLeft)
         self.gvRight.setDimmed(self.fishImage()!=self.gvRight)
-        messages=['Fish: Shift+click the head in the LEFT image (a plain click only counts the fish).',
-                  'Fish: click the same point of the head in the RIGHT image. Esc cancels.',
-                  'Fish: click the tail in the LEFT image. Esc keeps the fish without a length.',
-                  'Fish: click the same point of the tail in the RIGHT image. Esc keeps the fish without a length.']
         if self.linkBtn.isChecked() and self.fishStep==0:
             self.updateLinkDisplay()
         else:
-            self.statusBar.showMessage(messages[self.fishStep])
+            self.statusBar.showMessage(FISH_PROMPTS[self.fishStep])
 
     def missingImage(self, viewer):
         '''
@@ -3548,12 +3805,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         name=self.nameMeasurement(self.fishTarget, label)
         self.refreshObservationLabels()
         self.showLineChip(name, self.fishTarget)
-        # the chip shows the name and the length too: the notice goes when it would push the prompt out of the status bar
+        # the chip shows the name and the length too
         notice=name+': '+label+' '+str(round(self.targetStereoData[0], 2))+' cm saved. '
-        prompt=self.statusBar.currentMessage()
-        if self.statusBar.fontMetrics().horizontalAdvance(notice+prompt)>self.statusMessageRoom():
-            notice=''
-        self.statusBar.showMessage(notice+prompt)
+        self.statusNotice(notice)
         if self.showDataCheck.isChecked():
             self.datadlg.refreshView()
 
@@ -4331,9 +4585,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         if getattr(self, 'mode', None)=='stereo':
             return True
-        QMessageBox.warning(self, "ERROR", "3D measurements need a stereo calibration, but the profile of this deployment has no CalibrationFileName.\n\n"+
-            "Put the calibration file in the SEBASTES/calibrations folder, set CalibrationFileName in the profile (Settings > Profiles) "+
-            "and load the deployment again.")
+        reason=' and '+self.missingCalibration+" couldn't be loaded" if self.missingCalibration else ' and this deployment has none'
+        QMessageBox.warning(self, "ERROR", "3D measurements need a stereo calibration"+reason+".\n\n"+
+            "Click on the calibration in the status bar, or File > Calibration..., and choose its file (.npz, .mat or .yml).")
         return False
 
     def toggleMeasure(self):
@@ -5021,9 +5275,26 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def recompute3D(self):
         if not self.stereoAvailable():
             return
-        # points
-        sql=("SELECT deployment_id, frame_number, target_number, point_label, LX, LY, RX, RY FROM points WHERE range is not NULL") #LHX, LHY, LTX, LTY,  RHX, RHY, RTX, RTY
         try:
+            with targetlinks.transaction(self.dataDB.db):
+                self.recomputePositions()
+        except Exception:
+            self.showError()
+            return
+        self.markUndoHistory.clear()
+        QMessageBox.warning(self, "INFO", "Positions have been recalculated :-)")
+        self.__changeImage()
+        self.measurementsDock.refresh()
+
+    def recomputePositions(self):
+        '''
+        recomputePositions computes the points and lengths again from their clicks, with the calibration in use, which
+        the lengths are marked with. It raises when it can't.
+        '''
+        try:
+            # points
+            where=" WHERE deployment_id='"+sqlQuote(self.deployment)+"' AND "
+            sql=("SELECT deployment_id, frame_number, target_number, point_label, LX, LY, RX, RY FROM points"+where+"range is not NULL") #LHX, LHY, LTX, LTY,  RHX, RHY, RTX, RTY
             self.targetPosition=[None,  None]
             query = self.dataDB.dbQuery(sql)
             for deployment, frame_number, target_number,point_label,  LX, LY, RX, RY in query: #, LHX, LHY, LTX, LTY,  RHX, RHY, RTX, RTY
@@ -5032,15 +5303,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 self.calculate('point')
                 #self.targetStereoData=[range, error,  lx, ly, lz]
                 sql=("UPDATE points SET Range = "+str(self.targetStereoData[0])+",  Error = "+str(self.targetStereoData[1])+",  x = "+
-                str(self.targetStereoData[2])+",  y = "+str(self.targetStereoData[3])+",  z = "+str(self.targetStereoData[4])+" WHERE frame_number = "+
+                str(self.targetStereoData[2])+",  y = "+str(self.targetStereoData[3])+",  z = "+str(self.targetStereoData[4])+where+"frame_number = "+
                 frame_number+" AND target_number="+target_number+" AND point_label='"+point_label+"'")
                 self.dataDB.dbExec(sql)
-        except:
-            self.showError()
-            return
-        # lines
-        sql=("SELECT deployment_id, frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2 FROM lines") #LHX, LHY, LTX, LTY,  RHX, RHY, RTX, RTY
-        try:
+            # lines
+            clicked="LX1+LY1+LX2+LY2+RX1+RY1+RX2+RY2 is not NULL"
+            sql=("SELECT deployment_id, frame_number, target_number, line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2 FROM lines"+where+clicked) #LHX, LHY, LTX, LTY,  RHX, RHY, RTX, RTY
             from QImageViewer import QIVDimensionLine
             query = self.dataDB.dbQuery(sql)
             for deployment, frame_number, target_number,line_label, LX1, LY1, LX2, LY2, RX1, RY1, RX2, RY2 in query:
@@ -5056,14 +5324,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 #self.targetStereoData=[length, range, error,  LHX, LHY,LTX,LTY, RHX, RHY,RTX,RTY,lhx, lhy, lhz,ltx,lty, ltz]
                 self.dataDB.dbExec("UPDATE lines SET Length = "+str(self.targetStereoData[0])+", Error = "+str(self.targetStereoData[2])+",  X1 = "+
                 str(self.targetStereoData[11])+",  Y1 = "+str(self.targetStereoData[12])+",  Z1 = "+str(self.targetStereoData[13])+", X2 = "+
-                str(self.targetStereoData[14])+", Y2 = "+str(self.targetStereoData[15])+", Z2 = "+str(self.targetStereoData[16])+" WHERE frame_number = "+
+                str(self.targetStereoData[14])+", Y2 = "+str(self.targetStereoData[15])+", Z2 = "+str(self.targetStereoData[16])+where+"frame_number = "+
                 frame_number+" AND target_number="+target_number+" AND line_label='"+line_label+"'")
-            QMessageBox.warning(self, "INFO", "Positions have been recalculated :-)")
-            self.__changeImage()
-            self.measurementsDock.refresh()
-        except:
-            self.showError()
-            
+            dbConnection.execute(self.dataDB.db, 'UPDATE lines SET calibration=?'+where+clicked, (self.calibrationName,))
+        finally:
+            # the lines made for calculate() are on no image
+            self.activeLine={view: None for view in (self.gvLeft, self.gvRight)}
+
     def checkBoxAction(self):
         if self.sender()==self.closeupCheck:
             if self.closeupCheck.isChecked():

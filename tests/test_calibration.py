@@ -13,6 +13,7 @@ import MainWindow as main
 import calibration
 import numpy as np
 from PySide6.QtCore import QPointF
+from PySide6.QtTest import QTest
 
 
 class CalibrationCase(unittest.TestCase):
@@ -96,7 +97,7 @@ class OpeningTests(CalibrationCase):
         shutil.copy(self.calibrations + 'B.npz', self.data + 'A.npz')
         with patch.object(calibration, 'copyTo', side_effect=OSError('disk full')):
             self.load()
-        self.assertEqual((self.window.mode, self.window.calibrationName), ('mono', None))
+        self.assertEqual((self.window.mode, self.window.calibrationName, self.window.missingCalibration), ('mono', None, 'A.npz'))
         self.assertIn('opens without 3D measurements', self.warned()[-1])
         self.assertEqual(self.rows('SELECT calibration FROM deployment'), [[None]])
 
@@ -180,6 +181,39 @@ class OpeningTests(CalibrationCase):
         self.assertTrue(window.noLoad)
         self.assertEqual(self.read('SELECT profile, calibration FROM deployment'), [['First', 'A.npz']])
 
+    def test_a_profile_that_no_longer_loads_does_not_lose_the_calibration(self):
+        self.load()
+        window = self.window
+        window.changeCalibration(self.calibrations + 'B.npz')
+        window.closeDeployment()
+        # e.g. the folder was copied to a computer that doesn't have the profile
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='Other'")
+        with self.assertRaises(AssertionError):
+            self.load()
+        self.errors.clear()
+        self.assertTrue(window.noLoad)
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='First'")
+        self.load()
+        self.assertEqual(window.calibrationName, 'B.npz')
+        self.assertEqual(self.rows('SELECT profile, calibration FROM deployment'), [['First', 'B.npz']])
+
+    def test_a_row_without_a_profile_is_left_only_when_it_alone_tells_the_calibration(self):
+        # an older SEBASTES asks for the profile at every opening as long as the first row has none
+        self.measuredDeployment()
+        window = self.window
+        for calibration, left in (('A.npz', []), ('B.npz', [['', 'B.npz']])):
+            self.write("UPDATE deployment SET calibration='%s'" % calibration)
+            window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='Other'")
+            with self.assertRaises(AssertionError):
+                self.load()
+            self.errors.clear()
+            self.assertEqual(self.read('SELECT profile, calibration FROM deployment'), left)
+            window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='First'")
+            shutil.copy(self.calibrations + calibration, self.data + calibration)
+            self.load()
+            self.assertEqual(self.rows('SELECT profile, calibration FROM deployment'), [['First', calibration]])
+            window.closeDeployment()
+
 
 class MarkTests(CalibrationCase):
     def test_every_way_of_measuring_marks_the_length(self):
@@ -216,12 +250,16 @@ class MarkTests(CalibrationCase):
         self.assertEqual(self.rows('SELECT calibration FROM deployment'), [['A.npz']])
         self.assertEqual([name for name in os.listdir(self.data) if 'bak' in name], [])
 
-    def test_a_length_recomputed_elsewhere_loses_its_mark_and_other_marks_stay(self):
+    def test_a_length_recomputed_elsewhere_loses_its_mark(self):
         self.measuredDeployment()
-        self.write("INSERT INTO lines SELECT * FROM lines", 'UPDATE lines SET x2=x2*2 WHERE rowid=1',
-                   "UPDATE lines SET calibration='other.npz', x2=x2*2 WHERE rowid=2")
+        shutil.copy(self.calibrations + 'B.npz', self.data + 'B.npz')
+        self.write("INSERT INTO lines SELECT * FROM lines", "INSERT INTO lines SELECT * FROM lines",
+                   # the first two are what neither A nor B gives, the third is what A does
+                   'UPDATE lines SET x2=x2*2 WHERE rowid<3', "UPDATE lines SET calibration='B.npz' WHERE rowid IN (2, 3)",
+                   # a file that is gone can't be checked
+                   "UPDATE lines SET calibration='gone.npz' WHERE rowid=4")
         self.load()
-        self.assertEqual(self.marks(), [None, 'other.npz'])
+        self.assertEqual(self.marks(), [None, None, 'A.npz', 'gone.npz'])
 
     def test_the_csv_has_the_calibration_of_each_length(self):
         self.measuredDeployment()
@@ -239,6 +277,358 @@ class MarkTests(CalibrationCase):
         window.dataDB.dbExec('UPDATE lines SET calibration=NULL')
         window.measurementsDock.refresh()
         self.assertEqual(table.item(0, 2).toolTip(), 'The calibration of this length was not recorded')
+
+
+class ChangeTests(CalibrationCase):
+    def change(self, name, answer=None):
+        '''Chooses a file of SEBASTES/calibrations; returns the questions that were asked (name, text, second button).'''
+        asked = []
+        with patch.object(self.window, 'askRecompute', lambda *args: asked.append(args) or answer):
+            self.window.changeCalibration(self.calibrations + name)
+        return asked
+
+    def lengths(self):
+        return [(float(length), mark) for length, mark in self.rows('SELECT length, calibration FROM lines ORDER BY rowid')]
+
+    def recording(self):
+        # wide enough for the notices beside the prompt, also with the large fonts of the offscreen platform
+        self.window.resize(4000, 900)
+        self.window.show()
+        self.load()
+        self.window.recordBtn.trigger()
+        return self.measure()
+
+    def test_change_and_recompute_gives_what_measuring_again_would(self):
+        before = self.recording()
+        window = self.window
+        with patch.object(window.datadlg, 'refreshView') as view:
+            window.showDataCheck.setChecked(True)
+            view.reset_mock()
+            asked = self.change('B.npz', True)
+            view.assert_called_once()
+        self.assertEqual(asked, [('B.npz', 'The saved length changes, by 100 %. It was computed with A.npz.',
+                                  'Use for New Lengths Only')])
+        self.assertEqual((window.mode, window.calibrationName), ('stereo', 'B.npz'))
+        self.assertEqual(self.rows('SELECT calibration FROM deployment'), [['B.npz']])
+        self.assertIn('1 length recomputed.', window.statusBar.currentMessage())
+        self.assertIn('LEFT image', window.statusBar.currentMessage())
+        self.assertTrue(window.measureChip.isHidden())
+        self.undoKey()
+        recomputed = self.lengths()
+        self.assertEqual(recomputed, [(recomputed[0][0], 'B.npz')])
+        self.assertAlmostEqual(recomputed[0][0], 2 * before, places=1)
+        self.assertEqual(self.measureAgain(), recomputed[0][0])
+        self.assertEqual(window.measurementsDock.table.item(0, 2).toolTip(), 'Computed with B.npz')
+
+    def measureAgain(self):
+        '''Another fish at the same pixels; the species button is still down.'''
+        for right, x in ((False, 100), (True, 90), (False, 160), (True, 150)):
+            self.click(right=right, shift=True, x=x, y=60)
+        return self.lengths()[-1][0]
+
+    def undoKey(self):
+        profiles.annotation_fixture.AnnotationUndoTests.undoKey(self)
+
+    def test_change_for_new_lengths_only_keeps_the_saved_ones_and_can_be_followed_by_a_recompute(self):
+        before = self.recording()
+        window = self.window
+        self.change('B.npz', False)
+        self.assertEqual(self.lengths(), [(before, 'A.npz')])
+        self.measureAgain()
+        self.assertEqual([mark for length, mark in self.lengths()], ['A.npz', 'B.npz'])
+        window.measurementsDock.refresh()
+        self.assertIn('1 of the 2 lengths was computed with it.', window.calibrationChip.toolTip())
+        # the file in use again: the old length can still be recomputed with it
+        asked = self.change('B.npz', True)
+        self.assertEqual(asked[0][1], '1 of the 2 saved lengths changes, by 100 %. It was computed with A.npz.')
+        self.assertEqual([mark for length, mark in self.lengths()], ['B.npz', 'B.npz'])
+        self.assertNotIn('computed with it', window.calibrationChip.toolTip())
+
+    def test_the_file_that_made_the_lengths_is_recognised(self):
+        self.recording()
+        window = self.window
+        self.change('B.npz', True)
+        window.dataDB.dbExec('UPDATE lines SET calibration=NULL')
+        self.change('A.npz', False)
+        self.assertEqual([mark for length, mark in self.lengths()], [None])
+        self.assertIn('The saved length was not computed with it.', window.calibrationChip.toolTip())
+        self.assertEqual(self.change('B.npz'), [])
+        self.assertEqual([mark for length, mark in self.lengths()], ['B.npz'])
+        self.assertNotIn('computed with it', window.calibrationChip.toolTip())
+
+    def test_a_file_with_the_name_of_a_lost_one_does_not_take_its_lengths(self):
+        self.measuredDeployment()
+        os.remove(self.data + 'A.npz')
+        os.remove(self.calibrations + 'A.npz')
+        self.load()
+        shutil.copy(self.calibrations + 'B.npz', self.calibrations + 'A.npz')
+        asked = self.change('A.npz', False)
+        self.assertEqual(asked[0][1], 'The saved length changes, by 100 %. It was computed with another file of the same name.')
+        self.assertEqual((self.window.calibrationName, self.marks()), ('A.npz', [None]))
+
+    def test_positions_out_of_step_with_the_lengths_are_asked_about(self):
+        before = self.recording()
+        # an older SEBASTES recomputes the points and not the lengths
+        self.window.dataDB.dbExec('UPDATE points SET x=x*2, y=y*2, z=z*2, range=range*2')
+        asked = self.change('A.npz', True)
+        self.assertEqual(asked, [('A.npz', 'The 3D position of the saved target changes.', 'Use for New Targets Only')])
+        self.assertIn('Calibration changed, 1 target recomputed.', self.window.statusBar.currentMessage())
+        self.assertEqual(self.lengths(), [(before, 'A.npz')])
+        self.assertEqual(self.change('A.npz'), [])
+
+    def test_recompute_leaves_other_deployments_and_lengths_without_clicks_alone(self):
+        self.recording()
+        window = self.window
+        window.dataDB.dbExec("INSERT INTO lines SELECT * FROM lines")
+        window.dataDB.dbExec("UPDATE lines SET deployment_id='other' WHERE rowid=2")
+        window.dataDB.dbExec("INSERT INTO lines (deployment_id, frame_number, target_number, line_label, length) VALUES ('D', 0, 9, 'length', 5)")
+        kept = self.lengths()[1:]
+        self.change('B.npz', True)
+        self.assertEqual(self.lengths()[1:], kept)
+        self.assertEqual(kept[1], (5., None))
+        self.assertEqual(self.lengths()[0][1], 'B.npz')
+
+    def test_a_locked_database_is_told(self):
+        self.load()
+        with closing(sqlite3.connect(self.data + 'P_D.db', isolation_level=None)) as other:
+            other.execute('BEGIN EXCLUSIVE')
+            self.window.changeCalibration(self.calibrations + 'B.npz')
+            other.execute('ROLLBACK')
+        self.assertIn('locked', self.errors.pop())
+        self.assertEqual(self.window.calibrationName, 'A.npz')
+
+    def test_cancel_and_a_file_that_cannot_be_used_change_nothing(self):
+        before = self.recording()
+        window = self.window
+        comp = window.stereoComp
+        Path(self.calibrations + 'C.npz').write_bytes(b'nothing')
+        self.change('B.npz', None)
+        self.assertEqual(self.change('C.npz'), [])
+        self.assertIn('C.npz is not a stereo calibration', self.warned()[-1])
+        with patch.object(main.QFileDialog, 'getOpenFileName', return_value=('', '')) as dialog:
+            window.actionCalibration.trigger()
+        self.assertEqual(dialog.call_args.args[1:], ('Calibration of D', '../calibrations', 'Stereo calibrations (*.npz *.mat *.yml)'))
+        self.assertIs(window.stereoComp, comp)
+        self.assertEqual((window.calibrationName, self.lengths()), ('A.npz', [(before, 'A.npz')]))
+        self.assertEqual(sorted(name for name in os.listdir(self.data) if name.endswith('.npz')), ['A.npz'])
+
+    def test_the_file_in_use_is_only_noticed(self):
+        self.recording()
+        for recording in (True, False):
+            self.window.recordBtn.setChecked(recording)
+            for attempt in range(2):
+                self.assertEqual(self.change('A.npz'), [])
+            message = self.window.statusBar.currentMessage()
+            self.assertEqual(message.count('This calibration is already in use.'), 1)
+            self.assertEqual('LEFT image' in message, recording)
+
+    def test_a_notice_without_room_beside_the_prompt_is_alone_for_a_while(self):
+        self.recording()
+        window = self.window
+        prompt, notice = main.FISH_PROMPTS[0], 'This calibration is already in use. '
+        room = window.statusBar.fontMetrics().horizontalAdvance(notice + prompt)
+        with patch.object(main, 'NOTICE_TIME', 1), patch.object(window, 'statusMessageRoom', return_value=room):
+            self.change('A.npz')
+            self.assertEqual(window.statusBar.currentMessage(), notice + prompt)
+            window.statusMessageRoom.return_value = room - 1
+            self.change('A.npz')
+            self.assertEqual(window.statusBar.currentMessage(), notice)
+            QTest.qWait(50)
+            self.assertEqual(window.statusBar.currentMessage(), prompt)
+            # what was said in the meantime stays
+            self.change('A.npz')
+            window.statusBar.showMessage('Last frame.')
+            QTest.qWait(50)
+            self.assertEqual(window.statusBar.currentMessage(), 'Last frame.')
+
+    def test_the_dialog_gives_the_file_and_nothing_saved_means_no_question(self):
+        self.load()
+        window = self.window
+        with patch.object(main.QFileDialog, 'getOpenFileName', return_value=(self.calibrations + 'B.npz', '')), \
+                patch.object(window, 'askRecompute', side_effect=AssertionError('asked')):
+            window.calibrationChip.click()
+        self.assertEqual(window.calibrationName, 'B.npz')
+        self.assertTrue(window.calibrationChip.toolTip().startswith('B.npz'))
+        window.closeDeployment()
+        self.load()
+        self.assertEqual(window.calibrationName, 'B.npz')
+
+    def test_other_bytes_under_the_same_name_are_another_copy(self):
+        self.recording()
+        shutil.copy(self.calibrations + 'B.npz', self.calibrations + 'A.npz')
+        self.change('A.npz', True)
+        self.assertEqual(self.window.calibrationName, 'A (2).npz')
+        self.assertEqual([mark for length, mark in self.lengths()], ['A (2).npz'])
+
+    def test_a_missing_calibration_can_be_replaced(self):
+        before = self.measuredDeployment()
+        os.remove(self.data + 'A.npz')
+        os.remove(self.calibrations + 'A.npz')
+        self.load()
+        window = self.window
+        self.assertEqual(window.calibrationChip.text(), 'Calibration missing')
+        self.assertEqual(window.calibrationChip.property('level'), 'missing')
+        self.assertIn('A.npz', window.calibrationChip.toolTip())
+        asked = self.change('B.npz', True)  # outside Record
+        self.assertEqual(len(asked), 1)
+        self.assertEqual((window.mode, window.missingCalibration), ('stereo', None))
+        self.assertEqual(window.calibrationChip.property('level'), 'ok')
+        self.assertAlmostEqual(self.lengths()[0][0], 2 * before, places=1)
+        self.assertFalse(window.recordBtn.isChecked())
+        self.assertTrue(window.lineMarks)
+
+    def test_an_error_half_way_leaves_everything_as_it_was(self):
+        before = self.recording()
+        window = self.window
+        comp = window.stereoComp
+        saved = self.rows('SELECT * FROM points'), self.rows('SELECT * FROM lines'), self.rows('SELECT * FROM deployment')
+        # the points are recomputed before the lengths, whose update fails
+        window.dataDB.dbExec("CREATE TRIGGER fail BEFORE UPDATE ON lines BEGIN SELECT RAISE(ABORT, 'no room'); END")
+        for action in (lambda: self.change('B.npz', True), window.recomputeBtn.trigger):
+            action()
+            self.assertIn('no room', self.errors.pop())
+            self.assertIs(window.stereoComp, comp)
+            self.assertEqual((window.mode, window.calibrationName), ('stereo', 'A.npz'))
+            self.assertEqual((self.rows('SELECT * FROM points'), self.rows('SELECT * FROM lines'),
+                              self.rows('SELECT * FROM deployment')), saved)
+            self.assertEqual(set(window.activeLine.values()), {None})
+
+    def test_recompute_3d_marks_all_the_lengths(self):
+        before = self.recording()
+        window = self.window
+        window.dataDB.dbExec('UPDATE lines SET calibration=NULL, length=1')
+        window.recomputeBtn.trigger()
+        self.assertEqual(self.lengths(), [(before, 'A.npz')])
+        self.assertEqual(window.markUndoHistory, [])
+
+    def test_saved_points_alone_are_asked_about(self):
+        self.window.resize(4000, 900)
+        self.window.show()
+        self.load()
+        window = self.window
+        window.recordBtn.trigger()
+        window.selectSpeciesByKey(1)
+        for right, x in ((False, 100), (True, 90)):
+            self.click(right=right, shift=True, x=x, y=60)
+        before = float(self.rows('SELECT range FROM points')[0][0])
+        asked = self.change('B.npz', True)
+        self.assertEqual(asked, [('B.npz', 'The 3D position of the saved target changes.', 'Use for New Targets Only')])
+        self.assertAlmostEqual(float(self.rows('SELECT range FROM points')[0][0]), 2 * before, delta=0.2)
+        self.assertIn('1 target recomputed.', window.statusBar.currentMessage())
+        self.assertEqual(self.change('B.npz'), [])
+
+    def test_the_question(self):
+        self.load()
+        def describe(changed, total):
+            return self.window.describeChanges('new.npz', changed, total)
+        self.assertEqual(describe([('A.npz', 100, 102)] * 7 + [('A.npz', 100, 104)], 10),
+                         '8 of the 10 saved lengths change, by 2 to 4 %. They were computed with A.npz.')
+        self.assertEqual(describe([('A.npz', 100, 103), ('A.npz', 100, 97)], 2),
+                         '2 of the 2 saved lengths change, by 3 %. They were computed with A.npz.')
+        self.assertEqual(describe([('A.npz', 100, 100.1), (None, 100, 99.9)], 3),
+                         '2 of the 3 saved lengths change, by less than 1 %. They were computed with A.npz (1) and with a '
+                         'calibration that was not recorded (1).')
+        self.assertEqual(describe([(None, 100, 110)] * 3 + [('B.npz', 100, 110)] * 2 + [('A.npz', 100, 110)] * 5, 10),
+                         '10 of the 10 saved lengths change, by 10 %. They were computed with A.npz (5), with B.npz (2) and '
+                         'with a calibration that was not recorded (3).')
+        self.assertEqual(describe([(None, None, 5.)], 1),
+                         'The saved length changes. It was computed with a calibration that was not recorded.')
+        self.assertEqual(describe([('new.npz', 100, 100.1), ('A.npz', 100, 103)], 2),
+                         '2 of the 2 saved lengths change, by up to 3 %. They were computed with A.npz (1) and with another file '
+                         'of the same name (1).')
+
+    def test_the_buttons_of_the_question(self):
+        self.load()
+        for chosen, expected in (('Use and Recompute', True), ('Use for New Lengths Only', False), ('Cancel', None)):
+            shown = []
+
+            def answer(box):
+                buttons = {button.text().replace('&', ''): button for button in box.buttons()}
+                shown.append((box.text(), box.informativeText(), box.defaultButton().text(), box.escapeButton().text().replace('&', '')))
+                buttons[chosen].click()
+            with patch.object(main.QMessageBox, 'exec', answer):
+                self.assertIs(self.window.askRecompute('B.npz', 'Why.', 'Use for New Lengths Only'), expected, chosen)
+            self.assertEqual(shown, [('Use B.npz for this deployment?', 'Why.', 'Use and Recompute', 'Cancel')])
+
+
+class ChipTests(CalibrationCase):
+    def test_the_chip_follows_the_deployment(self):
+        window = self.window
+        self.assertFalse(window.actionCalibration.isEnabled())
+        window.resize(4000, 800)
+        window.show()
+        self.load()
+        chip = window.calibrationChip
+        self.assertEqual((chip.isHidden(), chip.focusPolicy()), (False, main.Qt.NoFocus))
+        self.assertTrue(chip.text().startswith('Calibration: A'))
+        self.assertTrue(chip.toolTip().startswith('A.npz'))
+        self.assertTrue(window.actionCalibration.isEnabled())
+        self.assertIn('Copied in the data folder of the deployment.', chip.toolTip())
+        room = window.statusMessageRoom()
+        chip.hide()
+        self.assertEqual(window.statusMessageRoom(), room + chip.sizeHint().width() + 6)
+        window.unloadDeployment()
+        self.assertTrue(chip.isHidden())
+        self.assertFalse(window.actionCalibration.isEnabled())
+
+    def test_a_long_name_is_elided_and_no_calibration_says_so(self):
+        name = 'a_calibration_with_a_very_long_name_of_the_19th_of_august.npz'
+        shutil.copy(self.calibrations + 'A.npz', self.calibrations + name)
+        self.addProfile('Long', CalibrationFileName=name)
+        self.addProfile('None', CalibrationFileName='')
+        window = self.window
+        window.resize(4000, 800)
+        window.show()
+        self.load()
+        window.reloadDeployment('Long')
+        self.assertEqual(window.calibrationName, 'A.npz')
+        window.changeCalibration(self.calibrations + name)
+        # the same bytes as the copy that is there, under another name
+        self.assertEqual(window.calibrationName, name)
+        chip = window.calibrationChip
+        self.assertIn('\u2026', chip.text())
+        self.assertLessEqual(chip.fontMetrics().horizontalAdvance(chip.text()), main.CALIBRATION_WIDTH + 2)
+        self.assertTrue(chip.toolTip().startswith(name))
+        window.dataDB.dbExec('UPDATE deployment SET calibration=NULL')
+        window.reloadDeployment('None')
+        self.assertEqual(chip.text(), 'No calibration')
+        self.assertFalse(window.stereoAvailable())
+        self.assertIn('this deployment has none', self.warned()[-1])
+        window.missingCalibration = 'gone.npz'
+        self.assertFalse(window.stereoAvailable())
+        self.assertIn("gone.npz couldn't be loaded", self.warned()[-1])
+
+    @patch.object(main, 'CALIBRATION_WIDTH', 700)  # the letters of the offscreen platform are wide
+    def test_the_chip_leaves_room_for_the_prompts(self):
+        name = 'reef & wall of the 19th of august.npz'
+        shutil.copy(self.calibrations + 'A.npz', self.calibrations + name)
+        window = self.window
+        window.resize(4000, 800)
+        window.show()
+        self.load()
+        window.changeCalibration(self.calibrations + name)
+        chip = window.calibrationChip
+        prompt = max(window.statusBar.fontMetrics().horizontalAdvance(text) for text in main.FISH_PROMPTS)
+        self.assertTrue(chip.text().startswith('Calibration: reef && '), chip.text())
+        window.recordBtn.trigger()
+        window.showMeasureChip('Fish A', 0.4, 300, length=31.2, epi=0.5)
+        # as narrow as leaves the prompt its room only when the chip gives up a part of its own
+        width = 4000 - (window.statusMessageRoom() - prompt)
+        full = chip.sizeHint().width()
+        for less, name_ in ((80, 'reef && wall of the 19th of august.npz'), (full - 200, '\u2026')):
+            window.resize(width - less, 800)
+            self.fixture.app.processEvents()
+            self.assertGreaterEqual(window.statusMessageRoom(), prompt)
+            self.assertTrue(chip.text().startswith('r') and name_ in chip.text(), chip.text())
+        window.resize(width - full + 60, 800)
+        self.fixture.app.processEvents()
+        self.assertEqual(chip.text(), 'Cal.')
+        self.assertTrue(chip.toolTip().startswith(name))
+        window.clearMeasureChip()
+        window.recordBtn.trigger()
+        window.resize(4000, 800)
+        self.fixture.app.processEvents()
+        self.assertTrue(chip.text().startswith('Calibration: reef && '), chip.text())
 
 
 class MeasureTests(CalibrationCase):

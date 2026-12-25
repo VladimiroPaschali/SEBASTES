@@ -749,6 +749,7 @@
     </property>
     <addaction name="actionLoad"/>
     <addaction name="actionLoadOther"/>
+    <addaction name="actionCalibration"/>
     <addaction name="copyBtn"/>
     <addaction name="separator"/>
     <addaction name="actionExit"/>
@@ -2049,6 +2050,14 @@ frame</string>
    </property>
    <property name="toolTip">
     <string>Open a deployment folder and choose its project</string>
+   </property>
+  </action>
+  <action name="actionCalibration">
+   <property name="text">
+    <string>Calibration…</string>
+   </property>
+   <property name="toolTip">
+    <string>Choose the stereo calibration of this deployment</string>
    </property>
   </action>
   <action name="actionExit">
