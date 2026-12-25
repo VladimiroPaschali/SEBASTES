@@ -1,6 +1,7 @@
 """Edit profiles in the real profile window and reload an open deployment with them."""
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -170,6 +171,24 @@ class ProfileTests(unittest.TestCase):
         window.goToIndex(1)
         self.assertEqual(self.rows("SELECT frame_number, metadata_value FROM FRAME_METADATA ORDER BY frame_number"),
                          [['0', 'Unchecked'], ['1', 'Checked']])
+
+    def test_a_bad_line_on_the_first_frame_is_dropped_when_opened_while_recording(self):
+        window = self.window
+        first = self.deploymentPath
+        other = first[:-1] + 'E'
+        shutil.copytree(first, other)
+        self.deploymentPath = other
+        self.load()
+        window.dataDB.dbExec("INSERT INTO targets (deployment_ID, frame_number, target_number, species_group) "
+                             "VALUES ('E', 0, 1, 'Fish')")
+        window.dataDB.dbExec("INSERT INTO lines (deployment_ID, frame_number, target_number, line_label, LX1, LY1, LX2, LY2, "
+                             "RX1, RY1, RX2, RY2) VALUES ('E', 0, 1, 'length', 5, 5, 5, 5, 5, 5, 5, 5)")
+        self.deploymentPath = first
+        self.load()
+        window.recordBtn.trigger()
+        self.deploymentPath = other
+        self.load()
+        self.assertEqual(self.rows('SELECT COUNT(*) FROM lines'), [['0']])
 
     def test_new_profile_is_empty_and_does_not_overwrite_the_loaded_one(self):
         self.load()

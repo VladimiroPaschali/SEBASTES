@@ -1724,6 +1724,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             for box in self.metadataLineEdits:
                 box.setText('')
             self.closeDataWindow()
+            # the next deployment can ask it to refresh before it has its database
+            self.measurementsDock.setDeployment(None, None)
             self.dataDB.dbClose()
             self.writeDatatoCSV()
             self.dataDB=None
