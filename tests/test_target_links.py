@@ -223,6 +223,7 @@ class TargetLinkTests(unittest.TestCase):
         window = self.window
         window.datadlg = dialog = DataViewDlg(window)
         dialog.selectionEvent.connect(window.changeSelectionFromTable)
+        dialog.speciesEdited.connect(window.speciesEdited)
         window.showDataCheck.setChecked(True)
 
         def close():
@@ -253,6 +254,33 @@ class TargetLinkTests(unittest.TestCase):
         dialog.targetTable.selectRow(1)
         self.assertEqual(window.linkData, [1, 1])
         self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame IS NOT NULL'), [(0,)])
+
+    def test_a_species_changed_in_the_data_view_keeps_what_is_half_done(self):
+        window = self.window
+        self.click(x=40)
+        grid = window.gvLeft.addDimensionLine(QPointF(0, 100), QPointF(300, 100), taillength=0)
+        dialog = self.data_view()
+        window.metadataLineEdits[0].setText('Being typed')
+
+        def change(species):
+            dialog.targetTable.selectRow(0)
+            with patch('dialogs.dataviewdlg.speciesgroupdlg.SpeciesGroupDlg') as chooser:
+                chooser.return_value.listWidget.currentItem.return_value.text.return_value = species
+                dialog.editSpecies()
+
+        # the fixture has no image files: a redraw must not read them anyway
+        patch.object(window, 'readImage').start()
+        self.addCleanup(patch.stopall)
+        change('Salpa')
+        self.assertIsNotNone(grid.scene())
+        self.assertEqual(window.metadataLineEdits[0].text(), 'Being typed')
+        # drawn once, from the data, and still the selected fish
+        mark, = window.pointMarks
+        self.assertTrue(mark.isSelected())
+        self.click(shift=True, x=150)
+        change('Boops')
+        self.assertEqual((window.fishStep, len(window.pairPoints), len(window.pointMarks)), (1, 1, 2))
+        self.assertIsNotNone(grid.scene())
 
     def test_the_species_filter_of_the_data_view_stays_when_the_data_change(self):
         for target in (1, 2, 3):

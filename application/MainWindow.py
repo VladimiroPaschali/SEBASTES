@@ -2103,8 +2103,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             #position = self.appSettings.value('datawinposition', QPoint(10,10))
             #self.datadlg.move(position)
             self.datadlg.selectionEvent.connect(self.changeSelectionFromTable)
-            self.datadlg.speciesEdited.connect(self.__changeImage)
-            self.datadlg.speciesEdited.connect(self.measurementsDock.refresh)
+            self.datadlg.speciesEdited.connect(self.speciesEdited)
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
             # load in stereo calibration
@@ -2817,19 +2816,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
     def restoreMarkUndo(self, state):
         # Redraw annotations only: retain the images, zoom, grid and unsaved frame metadata.
         views=(self.gvLeft, self.gvRight)
-        self.deSelect()
         self.clearEpipolar()
-        for item, info in list(self.pointMarks.items()) + list(self.lineMarks.items()):
-            info[1].removeItem(item)
-        self.pointMarks={}
-        self.lineMarks={}
-        self.activeMark={view: None for view in views}
-        self.activeLine={view: None for view in views}
         self.theOtherTarget=None
         self.fishLines={}
         self.pairPoints=[]
-        self.reloadData(annotationsOnly=True)
         self.currentTarget=state['target']
+        self.redrawMarks()
         self.fishTarget=state['fishTarget']
         self.fishHead=[QPointF(x, y) for x, y in state['head']] if state['head'] else None
         self.fishStep=state['step']
@@ -2841,9 +2833,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.spcInd=state['species']
         for i, button in enumerate(self.spcButtons):
             button.setChecked(i == self.spcInd)
-        for item, (target, view) in self.pointMarks.items():
-            if target == self.currentTarget:
-                self.activeMark[view]=item
         self.pairedTarget=all(self.activeMark.values())
         self.fishHeadMarks=[self.activeMark[view] for view in views]
         for index, x, y in state['pair']:
@@ -2875,6 +2864,31 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.refreshView()
         self.updateFishGuide()
         self.updateEpipolar()
+
+    def redrawMarks(self):
+        '''
+        redrawMarks draws the points and lines of the frame again from the data, leaving the images, the zoom, the
+        grid and the frame data being typed as they are.
+        '''
+        self.deSelect()
+        for item, info in list(self.pointMarks.items()) + list(self.lineMarks.items()):
+            info[1].removeItem(item)
+        self.pointMarks={}
+        self.lineMarks={}
+        self.activeLine={view: None for view in (self.gvLeft, self.gvRight)}
+        self.reloadData(annotationsOnly=True)
+        for item, (target, view) in self.pointMarks.items():
+            if target == self.currentTarget:
+                self.activeMark[view]=item
+
+    def speciesEdited(self):
+        '''A species was changed in the Data view.'''
+        self.measurementsDock.refresh()
+        # what is half done keeps its marks (they show the new species at the next redraw), and training boxes
+        # have a species of their own
+        if not (self.measureBtn.isChecked() or self.fishStep or self.pairPoints or self.makeBoxes):
+            self.redrawMarks()
+            self.selectValueFromTable(int(self.frameText()), self.currentTarget, None)
 
     def handleImageClick(self, imageObj, clickLoc, button, currentKbKey, item):
         if self.noLoad:
