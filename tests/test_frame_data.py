@@ -101,6 +101,27 @@ class FrameDataTests(unittest.TestCase):
         window.changeFrame(0)
         self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), 'Kelp')
 
+    def test_create_training_set_only_changes_what_is_drawn(self):
+        window = self.window
+        self.loadMetadata('Seabed', FIELDS)
+        window.annotator = 'Anna'
+        self.record()
+        self.fill()
+        window.frameCommentDlg.commentBox.setPlainText('Kelp')
+        window.changeFrame(1)
+        saved = self.metadata(0)
+        window.annotator = 'Test'
+        window.trainBtn.trigger()
+        window.changeFrame(0)
+        window.changeFrame(1)
+        self.assertEqual(self.metadata(0), saved)
+        self.assertEqual(self.rows('SELECT comment,annotator FROM frames WHERE frame_number=0'), [['Kelp', 'Anna|Test']])
+        window.changeFrame(0)
+        window.frameCommentDlg.commentBox.setPlainText('typed')
+        self.press(Qt.Key_Escape)
+        window.trainBtn.trigger()
+        self.assertEqual(window.frameCommentDlg.commentBox.toPlainText(), 'typed')
+
     def test_values_typed_with_the_dock_closed_are_saved_and_stepping_keeps_them(self):
         window = self.window
         self.loadMetadata('Seabed', FIELDS)

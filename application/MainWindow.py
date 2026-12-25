@@ -4449,6 +4449,20 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if not self.recordBtn.isChecked():
             return
         try:
+            # get frame level annotator
+            query = self.dataDB.dbQuery("SELECT annotator FROM FRAMES WHERE frame_number="+self.frameText()+" AND deployment_id='"+sqlQuote(self.deployment)+"'")
+            current_tators, =query.first()
+            if current_tators==None:
+                current_tators=''
+            tators=current_tators.split('|')
+            if not self.annotator in tators:
+                # add our tator
+                if len(current_tators)>0:
+                    current_tators=current_tators+"|"+self.annotator
+                else:
+                    current_tators=self.annotator
+            self.annotatorLabel.setText(current_tators)
+            self.frameAnnotators=current_tators
             if self.makeBoxes:
                 # redraw boxes
                 query = self.dataDB.dbQuery("SELECT camera_id,species_group,origin_x,origin_y,width,height,target_number FROM bounding_boxes WHERE frame_number="+self.frameText()+" AND deployment_id='"+sqlQuote(self.deployment)+"'")
@@ -4482,20 +4496,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     boxObj.addLabel(0, target_number+" "+spcLabel, color=col, size=self.guiSettings['LabelTextSize'])
 
             else:
-                # get frame level annotator
-                query = self.dataDB.dbQuery("SELECT annotator FROM FRAMES WHERE frame_number="+self.frameText()+" AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                current_tators, =query.first()
-                if current_tators==None:
-                    current_tators=''
-                tators=current_tators.split('|')
-                if not self.annotator in tators:
-                    # add our tator
-                    if len(current_tators)>0:
-                        current_tators=current_tators+"|"+self.annotator
-                    else:
-                        current_tators=self.annotator
-                self.annotatorLabel.setText(current_tators)
-                self.frameAnnotators=current_tators
                 # draw targets
                 self.activeLine[self.gvLeft]=None
                 self.activeLine[self.gvRight]=None
@@ -4593,62 +4593,62 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 if badLines:
                     self.measurementsDock.refresh()
                 self.refreshObservationLabels()
-                if annotationsOnly or self.frameDataShown==self.frameText():
-                    # the same frame drawn again (Esc, a deleted mark): keep the frame data being typed
-                    return
-                self.frameDataShown=self.frameText()
-                # relod frame metadata
-                if self.settings['CollectMetadata'].lower()=='true' or self.settings['CollectMetadata'].lower()=='yes':
-                    if 'ExclusiveRadioBox1' in self.metadataTypesDict:
-                        query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
-                        self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox1'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                        # this should be only one
-                        radioBtnTag1,  val=query.first()
-                        if radioBtnTag1:
-                            for tag in self.radioBtnTags1:
-                                if tag.text()==radioBtnTag1:
-                                    tag.setChecked(True)
+            if annotationsOnly or self.frameDataShown==self.frameText():
+                # the same frame drawn again (Esc, a deleted mark): keep the frame data being typed
+                return
+            self.frameDataShown=self.frameText()
+            # relod frame metadata
+            if self.settings['CollectMetadata'].lower()=='true' or self.settings['CollectMetadata'].lower()=='yes':
+                if 'ExclusiveRadioBox1' in self.metadataTypesDict:
+                    query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
+                    self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox1'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+                    # this should be only one
+                    radioBtnTag1,  val=query.first()
+                    if radioBtnTag1:
+                        for tag in self.radioBtnTags1:
+                            if tag.text()==radioBtnTag1:
+                                tag.setChecked(True)
                                     
-                    if 'ExclusiveRadioBox2' in self.metadataTypesDict:
-                        query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
-                        self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox2'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                        # this should be only one
-                        radioBtnTag2,  val=query.first()
-                        if radioBtnTag2:
-                            for tag in self.radioBtnTags2:
-                                if tag.text()==radioBtnTag2:
-                                    tag.setChecked(True)
+                if 'ExclusiveRadioBox2' in self.metadataTypesDict:
+                    query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
+                    self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox2'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+                    # this should be only one
+                    radioBtnTag2,  val=query.first()
+                    if radioBtnTag2:
+                        for tag in self.radioBtnTags2:
+                            if tag.text()==radioBtnTag2:
+                                tag.setChecked(True)
                                     
-                    if 'ExclusiveRadioBox3' in self.metadataTypesDict:
-                        query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
-                        self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                        # this should be only one
-                        radioBtnTag3,  val=query.first()
-                        if radioBtnTag3:
-                            for tag in self.radioBtnTags3:
-                                if tag.text()==radioBtnTag3:
-                                    tag.setChecked(True)
+                if 'ExclusiveRadioBox3' in self.metadataTypesDict:
+                    query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
+                    self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+                    # this should be only one
+                    radioBtnTag3,  val=query.first()
+                    if radioBtnTag3:
+                        for tag in self.radioBtnTags3:
+                            if tag.text()==radioBtnTag3:
+                                tag.setChecked(True)
                                     
-                    if 'LineEdit' in self.metadataTypesDict:
-                        query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
-                        self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['LineEdit'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                        for lineEditTag,  val in query:
-                            if lineEditTag:
-                                for i in list(range(len(self.metadataLineEditLabels))):
-                                    if self.metadataLineEditLabels[i].text()==lineEditTag:
-                                        self.metadataLineEdits[i].setText(val)
+                if 'LineEdit' in self.metadataTypesDict:
+                    query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
+                    self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['LineEdit'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+                    for lineEditTag,  val in query:
+                        if lineEditTag:
+                            for i in list(range(len(self.metadataLineEditLabels))):
+                                if self.metadataLineEditLabels[i].text()==lineEditTag:
+                                    self.metadataLineEdits[i].setText(val)
                                         
-                    if 'CheckBox' in self.metadataTypesDict:
-                        query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
-                        self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['CheckBox'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
-                        for checkBoxTag,  val in query:
-                            if checkBoxTag:
-                                for i in list(range(len(self.metadataLineEditLabels))):
-                                    if self.metadataCheckBoxes[i].text()==checkBoxTag:
-                                        if val=='Checked':
-                                            self.metadataCheckBoxes[i].setChecked(True)
-                                        else:
-                                            self.metadataCheckBoxes[i].setChecked(False)
+                if 'CheckBox' in self.metadataTypesDict:
+                    query = self.dataDB.dbQuery("SELECT metadata_tag, metadata_value FROM FRAME_METADATA WHERE frame_number="+
+                    self.frameText()+" AND metadata_group='"+sqlQuote(self.metadataGroup)+"' AND metadata_type='"+sqlQuote(self.metadataTypesDict['CheckBox'])+"' AND deployment_id='"+sqlQuote(self.deployment)+"'")
+                    for checkBoxTag,  val in query:
+                        if checkBoxTag:
+                            for i in list(range(len(self.metadataLineEditLabels))):
+                                if self.metadataCheckBoxes[i].text()==checkBoxTag:
+                                    if val=='Checked':
+                                        self.metadataCheckBoxes[i].setChecked(True)
+                                    else:
+                                        self.metadataCheckBoxes[i].setChecked(False)
             # reload the frame comment
             frame=self.leftImageFrames[self.imageSlider.value()]
             self.frameCommentDlg.showComment(str(frame))
