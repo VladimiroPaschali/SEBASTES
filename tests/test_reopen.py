@@ -144,6 +144,43 @@ class ReopenTests(unittest.TestCase):
                 self.opened(project)
                 self.window.closeDeployment()
 
+    def test_a_profile_that_does_not_load_is_asked_for_in_the_same_project(self):
+        window = self.window
+        self.makeTwo()
+        # P is the project that was chosen last, or is chosen now
+        for first, last in ('QP', 'PQ'):
+            with self.subTest(last=last):
+                for project in (first, last):
+                    self.load(project, askProject=True)
+                    window.closeDeployment()
+                self.write('P', "UPDATE deployment SET profile='Elsewhere'")
+                stored = Path(self.database('P')).read_bytes()
+                self.assertEqual(self.load('P', askProject=last == 'Q'), (int(last == 'Q'), 0))
+                self.errors.clear()
+                self.assertTrue(window.noLoad)
+                self.assertEqual(Path(self.database('P')).read_bytes(), stored, 'another computer may have the profile')
+                for questions in ((0, 1), (0, 0)):
+                    self.assertEqual(self.load(), questions)
+                    self.opened('P')
+                    window.closeDeployment()
+
+    def test_after_a_profile_that_does_not_load_another_project_can_be_chosen(self):
+        window = self.window
+        self.makeTwo()
+        self.write('P', "UPDATE deployment SET profile='Elsewhere'")
+        self.assertEqual(self.load('P'), (1, 0))
+        # neither does the next one
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='x' WHERE setting='FrameNumberIndices'")
+        for attempt in range(2):
+            self.assertEqual(self.load(), (0, 1))
+            self.assertTrue(window.noLoad)
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='5-7' WHERE setting='FrameNumberIndices'")
+        self.errors.clear()
+        self.assertEqual(self.load('Q', askProject=True), (1, 0))
+        window.closeDeployment()
+        self.assertEqual(self.load(), (0, 0))
+        self.opened('Q')
+
     def test_the_project_is_asked_when_the_databases_do_not_tell_it(self):
         self.makeTwo()
         self.assertEqual(self.load()[0], 1, 'both empty')

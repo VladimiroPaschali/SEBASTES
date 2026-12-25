@@ -95,6 +95,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # the file, in the data folder of the deployment, of the calibration in use, and the one that couldn't be loaded
         self.calibrationName=None
         self.missingCalibration=None
+        # data folder -> (project, profile) of the deployments whose profile could not be loaded
+        self.brokenProfiles={}
         self.linkData=[]
         self.garbage=[]
         self.datadlg = None
@@ -1777,7 +1779,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         try:
             conn=sqlite3.connect(pathlib.Path(dbFile).resolve().as_uri()+'?mode=ro', uri=True)
             try:
-                row=conn.execute("SELECT profile FROM deployment WHERE deployment_ID=? AND profile<>''", (deployment,)).fetchone()
+                row=conn.execute("SELECT profile FROM deployment WHERE deployment_ID=?", (deployment,)).fetchone()
             finally:
                 conn.close()
         except sqlite3.Error:
@@ -1797,6 +1799,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             dbFile=dataPath+project+'_'+deployment+'.db'
             if os.path.exists(dbFile):
                 found[project]=self.recorded(dbFile)
+        if dataPath in self.brokenProfiles and self.brokenProfiles[dataPath][0] in found:
+            # opened again to choose another profile
+            return self.brokenProfiles[dataPath][0]
         if len(found)>1 and None in found.values():
             return None
         best=[project for project, contents in found.items() if contents==max(found.values())]
@@ -1996,7 +2001,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         profile=self.storedProfile(dataPath+project+'_'+deployment+'.db', deployment)
         if not profile:
             profile=self.storedProfile(dataPath+deployment+'.db', deployment)# legacy database
-        newProfile=not profile
+        # one that could not be loaded the last time is not tried again
+        newProfile=not profile or (project, profile)==self.brokenProfiles.get(dataPath)
         if newProfile:
             dlg=makeseldlg.MakeSelDlg(self,  'profile', 'active')
             if not dlg.exec():
@@ -2029,6 +2035,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.showError()
             opened = False
         if opened:
+            self.brokenProfiles.pop(dataPath, None)
             self.addRecentDeployment(deploymentPath)
             if asked and not newProfile:
                 try:
@@ -2129,13 +2136,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if not self.loadProfile():
             QMessageBox.warning(self, "ERROR", "There's something amiss with the settings of the profile '"+self.activeProfile+
                 "'.  Have a peek! Open the deployment again to choose another profile.")
-            # only this profile is forgotten. Its row goes, as an older SEBASTES wants it, unless it alone tells the
-            # calibration (loadCalibration)
-            here="deployment_id='"+sqlQuote(self.deployment)+"'"
-            row=" WHERE "+here+" AND profile='"+sqlQuote(profile)+"'"
-            self.dataDB.dbExec("DELETE FROM deployment"+row+" AND COALESCE(calibration, '') IN ('', (SELECT calibration FROM lines WHERE "+
-                here+" AND calibration<>'' ORDER BY rowid DESC LIMIT 1))")
-            self.dataDB.dbExec("UPDATE deployment SET profile=''"+row)
+            # nothing is written in the data: it may be only this computer that lacks the profile
+            if not newProfile:
+                self.brokenProfiles[self.dataPath]=(self.activeProject, profile)
             return False
         self.loadEnhancements()
 

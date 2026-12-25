@@ -344,7 +344,7 @@ class ProfileTests(unittest.TestCase):
         self.profiles(lambda dialog: (dialog.leftCamPathEdit.setText('nowhere'), dialog.reloadBtn.click()))
         self.assertFalse(window.noLoad)
         self.assertEqual(window.settings['LeftCameraImagePath'], 'left')
-        # a profile that can't be loaded at all: opening drops the stored row, which has to come back
+        # a profile that can't be loaded at all
         self.addProfile('Broken')
         window.appDB.dbExec("DELETE FROM PROFILE_SETTINGS WHERE profile='Broken' AND setting='CollectMetadata'")
         window.reloadDeployment('Broken')

@@ -197,23 +197,6 @@ class OpeningTests(CalibrationCase):
         self.assertEqual(window.calibrationName, 'B.npz')
         self.assertEqual(self.rows('SELECT profile, calibration FROM deployment'), [['First', 'B.npz']])
 
-    def test_a_row_without_a_profile_is_left_only_when_it_alone_tells_the_calibration(self):
-        # an older SEBASTES asks for the profile at every opening as long as the first row has none
-        self.measuredDeployment()
-        window = self.window
-        for calibration, left in (('A.npz', []), ('B.npz', [['', 'B.npz']])):
-            self.write("UPDATE deployment SET calibration='%s'" % calibration)
-            window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='Other'")
-            with self.assertRaises(AssertionError):
-                self.load()
-            self.errors.clear()
-            self.assertEqual(self.read('SELECT profile, calibration FROM deployment'), left)
-            window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET profile='First'")
-            shutil.copy(self.calibrations + calibration, self.data + calibration)
-            self.load()
-            self.assertEqual(self.rows('SELECT profile, calibration FROM deployment'), [['First', calibration]])
-            window.closeDeployment()
-
 
 class MarkTests(CalibrationCase):
     def test_every_way_of_measuring_marks_the_length(self):
