@@ -3297,12 +3297,18 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         '''
         if not self.fishGuideActive():
             self.fishStep=0
-            # a tail left half marked is not saved: its line goes (unless the image was drawn again since)
-            if self.fishLines:
-                for view, line in self.fishLines.items():
-                    if self.lineMarks.pop(line, None):
-                        view.removeItem(line)
+            # what was left half marked is not saved: the head in one image, or the tail line, goes (unless the image was
+            # drawn again since)
+            unsaved=[(self.lineMarks, view, line) for view, line in self.fishLines.items()]
+            if self.pairPoints:
+                unsaved.append((self.pointMarks, self.pairPoints[0][0], self.theOtherTarget))
+            for marks, view, item in unsaved:
+                if marks.pop(item, None):
+                    view.removeItem(item)
+            if unsaved:
                 self.fishLines={}
+                self.pairPoints=[]
+                self.theOtherTarget=None
                 self.updateEpipolar()
             self.gvLeft.setDimmed(False)
             self.gvRight.setDimmed(False)
@@ -4033,8 +4039,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                 self.gvRight.centerOnMark(self.activeMark[self.gvRight])
                             else:
                                 self.gvRight.zoomToMark(self.activeMark[self.gvRight],  zoom)
-            if self.recordBtn.isChecked() and not (self.measureBtn.isChecked() or self.fishStep or self.pairPoints):
-                # what acts on the selected fish follows the highlight
+            if self.recordBtn.isChecked():
+                # what acts on the selected fish follows the highlight, as after a right-click on its mark: a fish that is
+                # half marked keeps its own number
                 self.currentTarget=target
                 self.pairedTarget=all(self.activeMark.values())
                 # with Link on a pick makes a link: only the Measurements panel and the images do that

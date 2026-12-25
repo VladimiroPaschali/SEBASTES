@@ -293,6 +293,28 @@ class TargetLinkTests(unittest.TestCase):
         self.assertEqual(window.linkData, [1, 1])
         self.assertEqual(self.rows('SELECT COUNT(*) FROM targets WHERE target_link_frame IS NOT NULL'), [(0,)])
 
+    def test_the_fish_chosen_in_a_table_is_measured_while_another_is_half_marked(self):
+        window = self.window
+        window.measureBtn.setEnabled(True)
+        dialog = self.data_view()
+
+        def measured():
+            dialog.targetTable.clearSelection()
+            dialog.targetTable.selectRow(0)
+            window.measureBtn.trigger()
+            self.assertTrue(window.measureBtn.isChecked())
+            window.measureBtn.trigger()
+            return window.currentTarget
+
+        self.click(shift=True, x=60)
+        self.click(right=True, x=55)
+        self.assertEqual(measured(), 1)
+        self.click(shift=True, x=200)  # the other head point is waited for
+        self.assertEqual(measured(), 1)
+        self.click(shift=True, x=200)
+        self.click(right=True, x=195)  # the tail is waited for
+        self.assertEqual(measured(), 1)
+
     def test_a_species_changed_in_the_data_view_keeps_what_is_half_done(self):
         window = self.window
         self.click(x=40)

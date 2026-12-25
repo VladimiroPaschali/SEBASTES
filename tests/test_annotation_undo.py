@@ -173,16 +173,26 @@ class AnnotationUndoTests(unittest.TestCase):
         self.assertEqual(self.count('lines'), 0)
         self.assertEqual(len(self.window.pointMarks), 0)
 
-    def test_a_half_marked_tail_leaves_the_image_with_the_guide(self):
+    def test_a_half_marked_fish_leaves_the_image_with_the_guide(self):
+        window = self.window
+        window.measureBtn.setEnabled(True)
         self.click(shift=True)
         self.click(right=True, x=55)
         self.click(x=130)
-        self.assertEqual(len(self.window.lineMarks), 1)
-        line, = self.window.lineMarks
-        self.window.measureBtn.setEnabled(True)
-        self.window.measureBtn.setChecked(True)
-        self.assertEqual(self.window.lineMarks, {})
+        self.assertEqual(len(window.lineMarks), 1)
+        line, = window.lineMarks
+        window.measureBtn.setChecked(True)
+        self.assertEqual(window.lineMarks, {})
         self.assertIsNone(line.scene())
+        window.measureBtn.setChecked(False)
+        # the head in one image only: the next fish can be marked at once
+        self.click(shift=True, x=200)
+        window.measureBtn.setChecked(True)
+        self.assertEqual({target for target, view in window.pointMarks.values()}, {1})
+        window.measureBtn.setChecked(False)
+        self.click(shift=True, x=200)
+        self.click(right=True, x=195)
+        self.assertEqual((window.fishStep, self.count('targets')), (2, 2))
 
     def test_auto_match_undo_restores_tail_then_removes_head_pair(self):
         self.window.computeMatchBox.setChecked(True)
