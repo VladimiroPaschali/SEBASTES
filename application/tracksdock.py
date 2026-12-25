@@ -595,7 +595,7 @@ class TracksDock(QDockWidget):
 
     def leaveHere(self):
         track = self.track()
-        if track is None or not self.sizeKnown():
+        if not self.sizeKnown():
             return
         frame = self.frame()
         if track.closed and frame == track.last:
@@ -611,7 +611,7 @@ class TracksDock(QDockWidget):
 
     def deleteKeyframe(self):
         track = self.track()
-        if track is None or not self.sizeKnown():
+        if not self.sizeKnown():
             return
 
         def delete(store):
@@ -623,7 +623,7 @@ class TracksDock(QDockWidget):
 
     def deleteFish(self):
         track = self.track()
-        if track is None or not self.sizeKnown():
+        if not self.sizeKnown():
             return
 
         def delete(store):
