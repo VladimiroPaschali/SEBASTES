@@ -255,6 +255,29 @@ class ProfileTests(unittest.TestCase):
         self.profiles(fail)
         self.assertEqual(self.rows(count, self.window.appDB), [[str(len(SETTINGS))]])
 
+    def test_save_creates_the_collection_and_the_group_that_were_typed(self):
+        db = self.window.appDB
+        opened = []
+
+        def create(dialog):
+            dialog.newSpcCollectionBtn.click()
+            dialog.newMetadataGroupBtn.click()
+            warned = self.fixture.warning.call_count
+            dialog.metadataGroupEdit.setText('Reef')
+            for name in ('', 'C'):  # none, and one that there is already
+                dialog.spcCollectionNameEdit.setText(name)
+                dialog.saveBtn.click()
+                dialog.reloadBtn.click()
+            opened.append((self.fixture.warning.call_count - warned, dialog.commited))
+            dialog.spcCollectionNameEdit.setText("Diver's fish")
+            dialog.spcCollectionDescEdit.setPlainText('typed only')
+            dialog.saveBtn.click()
+        self.profiles(create)
+        self.assertEqual(opened, [(4, False)])
+        self.assertEqual(self.rows('SELECT species_collection, description FROM SPECIES_COLLECTIONS ORDER BY 1', db),
+                         [['C', ''], ["Diver's fish", 'typed only']])
+        self.assertEqual(self.rows("SELECT metadata_group FROM METADATA_GROUPS WHERE metadata_group='Reef'", db), [['Reef']])
+
     def test_reload_uses_the_edited_calibration(self):
         self.load()
         self.window.recordBtn.trigger()

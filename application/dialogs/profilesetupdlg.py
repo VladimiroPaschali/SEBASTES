@@ -207,19 +207,8 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                         [dlg.descEdit.toPlainText(), '%d,%d,%d' % col.getRgb()[0:3], dlg.sortOrder(), species, self.speciesCollection])
                 self.loadSpecies()
             elif sender==self.speciesInsertBtn:
-                if self.speciesCollection==None:
-                    self.speciesCollection=self.spcCollectionNameEdit.text()
-                    if self.speciesCollection=='':
-                        QMessageBox.warning(self, "ERROR", "Need to enter a species colection name first!")
-                        self.speciesCollection=None
-                        return
-                    if execute(self.appDB.db, "SELECT 1 FROM SPECIES_COLLECTIONS WHERE species_collection=?", [self.speciesCollection]).next():
-                        QMessageBox.warning(self, "ERROR", 'There is a species collection called '+self.speciesCollection+' already!')
-                        self.speciesCollection=None
-                        return
-                    # put it in the db
-                    execute(self.appDB.db, "INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES (?, ?)",
-                        [self.speciesCollection, self.spcCollectionDescEdit.toPlainText()])
+                if self.speciesCollection==None and not self.createSpeciesCollection():
+                    return
                 dlg=insertspcdlg.InsertSpcDlg(self)
                 query=execute(self.appDB.db, "SELECT species_group FROM SPECIES_SETUP WHERE species_collection=?", [self.speciesCollection])
                 while query.next():
@@ -231,20 +220,8 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
                         [self.speciesCollection, dlg.speciesEdit.text(), dlg.descEdit.toPlainText(), '%d,%d,%d' % col.getRgb()[0:3], dlg.sortOrder()])
                 self.loadSpecies()
             elif sender == self.metadataInsertBtn:
-                if self.metadataGroup==None:
-                    self.metadataGroup=self.metadataGroupEdit.text()
-                    if self.metadataGroup=='':
-                        QMessageBox.warning(self, "ERROR", "Need to enter a metadata group name first!")
-                        self.metadataGroup=None
-                        return
-                    if execute(self.appDB.db, "SELECT 1 FROM METADATA_GROUPS WHERE metadata_group=?", [self.metadataGroup]).next():
-                        QMessageBox.warning(self, "ERROR", 'There is a metadata group called '+self.metadataGroup+' already!')
-                        self.metadataGroup=None
-                        return
-                    # put it in the db
-                    execute(self.appDB.db, "INSERT INTO METADATA_GROUPS (metadata_group, description) VALUES (?, ?)",
-                        [self.metadataGroup, self.metadataGroupDescEdit.toPlainText()])
-                        
+                if self.metadataGroup==None and not self.createMetadataGroup():
+                    return
                 dlg=insertmtddlg.InsertMtdDlg(self)
                 query=self.appDB.dbQuery("SELECT sort_order FROM FRAME_METADATA_SETUP WHERE metadata_group='"+sqlQuote(self.metadataGroup)+"'")
                 out_of_sorts=[]
@@ -297,6 +274,38 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         except:
             self.showError()
             
+    def createSpeciesCollection(self):
+        '''
+        createSpeciesCollection stores the collection whose name was typed. False, after a message, if it can't.
+        '''
+        name=self.spcCollectionNameEdit.text()
+        if name=='':
+            QMessageBox.warning(self, "ERROR", "Need to enter a species colection name first!")
+            return False
+        if execute(self.appDB.db, "SELECT 1 FROM SPECIES_COLLECTIONS WHERE species_collection=?", [name]).next():
+            QMessageBox.warning(self, "ERROR", 'There is a species collection called '+name+' already!')
+            return False
+        execute(self.appDB.db, "INSERT INTO SPECIES_COLLECTIONS (species_collection, description) VALUES (?, ?)",
+            [name, self.spcCollectionDescEdit.toPlainText()])
+        self.speciesCollection=name
+        return True
+
+    def createMetadataGroup(self):
+        '''
+        createMetadataGroup stores the group whose name was typed. False, after a message, if it can't.
+        '''
+        name=self.metadataGroupEdit.text()
+        if name=='':
+            QMessageBox.warning(self, "ERROR", "Need to enter a metadata group name first!")
+            return False
+        if execute(self.appDB.db, "SELECT 1 FROM METADATA_GROUPS WHERE metadata_group=?", [name]).next():
+            QMessageBox.warning(self, "ERROR", 'There is a metadata group called '+name+' already!')
+            return False
+        execute(self.appDB.db, "INSERT INTO METADATA_GROUPS (metadata_group, description) VALUES (?, ?)",
+            [name, self.metadataGroupDescEdit.toPlainText()])
+        self.metadataGroup=name
+        return True
+
     def loadProfileComboBoxes(self):
         
         self.timestampTypeBox.clear()
@@ -491,15 +500,34 @@ class ProfileSetupDlg(QDialog, ui_ProfileSetupDlg.Ui_profileSetupDlg):
         self.profileNameEdit.setText(name)
         return True
 
+    def createTypedNames(self):
+        '''
+        createTypedNames stores a new species collection or metadata group whose name was typed but not inserted.
+        '''
+        try:
+            # the name box is enabled only while a new one is being typed
+            if self.speciesCollection==None and self.spcCollectionNameEdit.isEnabled():
+                if not self.createSpeciesCollection():
+                    return False
+                self.loadSpecies()
+            if self.metadataGroup==None and self.metadataGroupEdit.isEnabled():
+                if not self.createMetadataGroup():
+                    return False
+                self.loadMetadata()
+            return True
+        except Exception:
+            self.showError()
+            return False
+
     def saveBtnAction(self):
-        if not self.profileNameOk():
+        if not self.profileNameOk() or not self.createTypedNames():
             return
         self.reloadFlag=False
         self.trySave()
         self.close()
         
     def reloadAction(self):
-        if not self.profileNameOk():
+        if not self.profileNameOk() or not self.createTypedNames():
             return
         self.reloadFlag=self.trySave()
         self.close()
