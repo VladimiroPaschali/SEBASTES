@@ -41,14 +41,25 @@ class CompactHeader(QHeaderView):
 
 class MeasurementsTable(QTableWidget):
 
-    #  Delete and the frame keys, for the main window: a floating dock does not pass them on by itself
+    #  Delete, the frame keys, A and Z, for the main window: the table, or a floating dock, would keep them
     passKey = Signal(object)
 
+    def __init__(self, *args):
+        super(MeasurementsTable, self).__init__(*args)
+        self.recording = False
+        # time since the last character typed to find a row by its name
+        self.typing = QElapsedTimer()
+
     def keyPressEvent(self, event):
-        if (event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Left, Qt.Key.Key_Right)
-                and self.state() != QAbstractItemView.State.EditingState):
+        keys = [Qt.Key.Key_Delete, Qt.Key.Key_Left, Qt.Key.Key_Right]
+        searching = self.typing.isValid() and self.typing.elapsed() < QApplication.keyboardInputInterval()
+        if self.recording and not event.modifiers() and not searching:
+            keys += [Qt.Key.Key_A, Qt.Key.Key_Z]
+        if event.key() in keys and self.state() != QAbstractItemView.State.EditingState:
             self.passKey.emit(event)
         else:
+            if event.text().isalnum():
+                self.typing.start()
             super(MeasurementsTable, self).keyPressEvent(event)
 
 
@@ -135,6 +146,7 @@ class MeasurementsDock(QDockWidget):
 
     def setDeletionEnabled(self, enabled):
         self.deletionEnabled = enabled
+        self.table.recording = enabled
         self.updateDeleteAction()
 
 

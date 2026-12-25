@@ -71,6 +71,28 @@ class KeyboardMouseTests(unittest.TestCase):
             self.assertEqual(dock.table.item(0, NAME).text(), leaveWith)
             self.assertIs(QApplication.focusWidget(), dock.table if leaveWith == 'Enter' else self.window.gvLeft)
 
+    def test_a_and_z_work_from_the_table_while_recording(self):
+        window = self.window
+        dock = window.measurementsDock
+        window.toggleRecord()
+        window.metadataCheckBox.setChecked(False)
+        window.computeMatchBox.setEnabled(True)
+        self.measuredFish()
+        self.measuredFish()
+        dock.show()
+        dock.table.setFocus()
+        dock.table.setCurrentCell(0, NAME)
+        QTest.keyClick(dock.table, Qt.Key_Z)
+        self.assertEqual(self.count('lines'), 1)
+        QTest.keyClick(dock.table, Qt.Key_A)
+        self.assertFalse(window.computeMatchBox.isChecked())
+        QTest.keyClick(dock.table, Qt.Key_A, Qt.ControlModifier)
+        self.assertEqual(len(dock.table.selectionModel().selectedRows()), dock.table.rowCount())
+        self.assertFalse(window.computeMatchBox.isChecked())
+        # in the middle of a name that is being typed they are letters of it
+        QTest.keyClicks(dock.table, 'sa')
+        self.assertFalse(window.computeMatchBox.isChecked())
+
     def test_the_keys_come_back_to_the_images(self):
         window = self.window
         window.toggleRecord()
