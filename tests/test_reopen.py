@@ -98,13 +98,41 @@ class ReopenTests(unittest.TestCase):
 
     def test_a_first_opening_that_failed_does_not_settle_the_project(self):
         self.addProject('Q')
-        self.window.appDB.dbExec("DELETE FROM PROFILE_SETTINGS WHERE setting='CollectMetadata'")
+        window = self.window
+        # a profile that can't be loaded leaves nothing, one that can't be set up a database with nothing in it
+        window.appDB.dbExec("DELETE FROM PROFILE_SETTINGS WHERE setting='CollectMetadata'")
+        self.assertEqual(self.load(), (1, 1))
+        self.assertTrue(window.noLoad)
+        self.assertFalse(os.path.exists(self.deploymentPath + '/data'))
+        window.appDB.dbExec("INSERT INTO PROFILE_SETTINGS (profile, setting, value) VALUES ('First', 'CollectMetadata', 'No')")
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='x' WHERE setting='FrameNumberIndices'")
         self.assertEqual(self.load(), (1, 1))
         self.errors.clear()
-        self.assertTrue(self.window.noLoad and os.path.exists(self.database('P')))
-        self.window.appDB.dbExec("INSERT INTO PROFILE_SETTINGS (profile, setting, value) VALUES ('First', 'CollectMetadata', 'No')")
+        self.assertTrue(window.noLoad and os.path.exists(self.database('P')))
+        window.appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='5-7' WHERE setting='FrameNumberIndices'")
         self.assertEqual(self.load('Q'), (1, 1))
         self.opened('Q')
+
+    def test_the_trawlable_check_boxes_of_an_older_sebastes_become_radio_buttons(self):
+        appDB = self.window.appDB
+        self.load()
+        self.window.closeDeployment()
+        for frame, value in enumerate(('Checked', 'Unchecked')):
+            self.write('P', "INSERT INTO frame_metadata VALUES ('P', '%s', %d, 'Habitat', 'Trawlable', 'Check Box', '%s', 'Somebody')"
+                       % (Path(self.deploymentPath).name, frame, value))
+        appDB.dbExec("UPDATE PROFILE_SETTINGS SET value='Yes' WHERE setting='CollectMetadata'")
+        boxes = [['0', 'Trawlable', 'Check Box', 'Checked'], ['1', 'Trawlable', 'Check Box', 'Unchecked']]
+        buttons = [['0', 'Yes', 'Trawlable', 'Checked'], ['1', 'No', 'Trawlable', 'Checked']]
+        # they stay while the project collects something else, or has no radio buttons for them
+        for group, setup, expected in (('Other', 'Other', boxes), ('Habitat', 'Other', boxes), ('Habitat', 'Habitat', buttons)):
+            with self.subTest(group=group, setup=setup):
+                appDB.dbExec("UPDATE PROJECTS SET metadata_group='%s'" % group)
+                appDB.dbExec('DELETE FROM FRAME_METADATA_SETUP')
+                for tag in ('Yes', 'No'):
+                    appDB.dbExec("INSERT INTO FRAME_METADATA_SETUP VALUES ('%s', '%s', 'Trawlable', '', 'ExclusiveRadioBox3', 0)" % (setup, tag))
+                self.load()
+                self.opened('P')
+                self.assertEqual(self.rows('SELECT frame_number, metadata_tag, metadata_type, metadata_value FROM frame_metadata ORDER BY frame_number'), expected)
 
     def test_the_database_of_an_unknown_project_is_ignored(self):
         self.load()

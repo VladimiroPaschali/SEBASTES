@@ -76,6 +76,19 @@ class DeploymentOpenTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.window.dataPath), [os.path.basename(legacy)])
         self.assertIn(legacy, self.fixture.warning.call_args.args[2])
 
+    def test_a_profile_that_can_not_be_loaded_leaves_an_old_database_as_it_is(self):
+        os.mkdir(self.window.dataPath)
+        legacy = self.window.dataPath + self.window.deployment + '.db'
+        with closing(sqlite3.connect(legacy)) as conn, conn:
+            conn.execute('CREATE TABLE targets (deployment_id, frame_number, target_number, lx, ly)')
+        with open(legacy, 'rb') as f:
+            stored = f.read()
+        self.assertFalse(self.open(loadProfile=False))
+        # with its name, not upgraded, without a copy or a lock beside it
+        self.assertEqual(os.listdir(self.window.dataPath), [os.path.basename(legacy)])
+        with open(legacy, 'rb') as f:
+            self.assertEqual(f.read(), stored)
+
     def test_profile_is_remembered_only_when_the_deployment_could_be_set_up(self):
         self.makeDatabase()
         self.assertFalse(self.open(setupDeployment=False))

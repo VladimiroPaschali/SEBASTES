@@ -1700,34 +1700,36 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     self.doMask=True
             else:
                 self.doMask=False
-                
-            # this is fix form makng trawlable a radiobutton
-            if self.metadataGroup in ['Habitat', 'Habitat_Coral']:
-                if self.dataDB:
-                    if self.dataDB.db.isOpen():
-                        # look to see if there are any trawlability records under checkbox
-                        query=self.dataDB.dbQuery("SELECT deployment_id, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value FROM FRAME_METADATA "+" WHERE deployment_id='"+
-                        sqlQuote(self.deployment)+"' AND metadata_tag='Trawlable' and metadata_type='Check Box'")
-                        for deployment_id, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value in query:
-                            # insert net type of record
-                            if metadata_value=='Checked':
-                                self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value,annotator)"+
-                                    " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(deployment_id)+"',"+frame_number+",'"+sqlQuote(metadata_group)+"','Yes','"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+
-                                    "','Checked','"+sqlQuote(self.annotator)+"')")
-                            else:
-                                self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value,annotator)"+
-                                    " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(deployment_id)+"',"+frame_number+",'"+sqlQuote(metadata_group)+"','No','"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+
-                                    "','Checked','"+sqlQuote(self.annotator)+"')")
-                            
-                        # delete old style records
-                        self.dataDB.dbExec("DELETE FROM FRAME_METADATA WHERE"+
-                        " metadata_tag='Trawlable' and metadata_type='Check Box'  AND deployment_ID='"+sqlQuote(self.deployment)+"'")
 
             return True
         except:
             self.showError()
             return False
 
+    def convertTrawlable(self):
+        '''
+        convertTrawlable gives the habitat metadata of an older SEBASTES, where Trawlable was a check box, the radio button
+        that took its place.
+        '''
+        if self.metadataGroup not in ['Habitat', 'Habitat_Coral'] or 'ExclusiveRadioBox3' not in self.metadataTypesDict:
+            return
+        # look to see if there are any trawlability records under checkbox
+        query=self.dataDB.dbQuery("SELECT deployment_id, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value FROM FRAME_METADATA "+" WHERE deployment_id='"+
+        sqlQuote(self.deployment)+"' AND metadata_tag='Trawlable' and metadata_type='Check Box'")
+        for deployment_id, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value in query:
+            # insert net type of record
+            if metadata_value=='Checked':
+                self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value,annotator)"+
+                    " VALUES('"+sqlQuote(self.activeProject)+"', '"+sqlQuote(deployment_id)+"',"+frame_number+",'"+sqlQuote(metadata_group)+"','Yes','"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+
+                    "','Checked','"+sqlQuote(self.annotator)+"')")
+            else:
+                self.dataDB.dbExec("INSERT INTO FRAME_METADATA (project, deployment_ID, frame_number, metadata_group, metadata_tag, metadata_type, metadata_value,annotator)"+
+                    " VALUES('"+sqlQuote(self.activeProject)+"','"+sqlQuote(deployment_id)+"',"+frame_number+",'"+sqlQuote(metadata_group)+"','No','"+sqlQuote(self.metadataTypesDict['ExclusiveRadioBox3'])+
+                    "','Checked','"+sqlQuote(self.annotator)+"')")
+
+        # delete old style records
+        self.dataDB.dbExec("DELETE FROM FRAME_METADATA WHERE"+
+        " metadata_tag='Trawlable' and metadata_type='Check Box'  AND deployment_ID='"+sqlQuote(self.deployment)+"'")
 
     def createMissingDBFiles(self):
         '''
@@ -2066,6 +2068,16 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.speciesCollection=self.projectDict['species_collection']
         self.metadataGroup=self.projectDict['metadata_group']
 
+        # the profile comes before the data: when it can't be loaded nothing is written there, as it may be only this
+        # computer that lacks it
+        self.activeProfile=profile
+        if not self.loadProfile():
+            QMessageBox.warning(self, "ERROR", "There's something amiss with the settings of the profile '"+self.activeProfile+
+                "'.  Have a peek! Open the deployment again to choose another profile.")
+            if not newProfile:
+                self.brokenProfiles[self.dataPath]=(self.activeProject, profile)
+            return False
+
         ################   HERE we will open a local "data db" ######################
 
         #  check if the local SQLite database file exists
@@ -2138,15 +2150,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         # points and lengths have their own tables: an older deployment has them in targets
         dbupgrade.upgrade(self.dataDB.db, self.baseDir+'/schema/v3ChangesToDB.db.sql', self.activeProject)
 
-        # now load the profile
-        self.activeProfile=profile
-        if not self.loadProfile():
-            QMessageBox.warning(self, "ERROR", "There's something amiss with the settings of the profile '"+self.activeProfile+
-                "'.  Have a peek! Open the deployment again to choose another profile.")
-            # nothing is written in the data: it may be only this computer that lacks the profile
-            if not newProfile:
-                self.brokenProfiles[self.dataPath]=(self.activeProject, profile)
-            return False
+        self.convertTrawlable()
         self.loadEnhancements()
 
         self.appSettings.setValue('self.dataPath', self.deploymentPath)
