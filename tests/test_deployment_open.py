@@ -40,6 +40,11 @@ class DeploymentOpenTests(unittest.TestCase):
             self.window.dataDB = annotation_fixture.dbConnection(':memory:', '', '', label='teardown', driver='QSQLITE')
         annotation_fixture.AnnotationUndoTests.tearDown(self)
 
+    def makeDatabase(self):
+        os.mkdir(self.window.dataPath)
+        with closing(sqlite3.connect(self.file)) as conn, conn:
+            conn.executescript((setup.ROOT / 'application/schema/Project.db.sql').read_text())
+
     def open(self, loadProfile=True, setupDeployment=True):
         with patch.object(self.window, 'loadProfile', return_value=loadProfile), \
                 patch.object(self.window, 'setupDeployment', return_value=setupDeployment):
@@ -52,6 +57,7 @@ class DeploymentOpenTests(unittest.TestCase):
 
     def test_data_window_closes_with_its_deployment(self):
         window = self.window
+        self.makeDatabase()
         self.assertTrue(self.open())
         # setupDeployment, stubbed here, makes the Data window
         window.datadlg = dialog = DataViewDlg(window)
@@ -71,9 +77,7 @@ class DeploymentOpenTests(unittest.TestCase):
         self.assertIn(legacy, self.fixture.warning.call_args.args[2])
 
     def test_profile_is_remembered_only_when_the_deployment_could_be_set_up(self):
-        os.mkdir(self.window.dataPath)
-        with closing(sqlite3.connect(self.file)) as conn, conn:
-            conn.executescript((setup.ROOT / 'application/schema/Project.db.sql').read_text())
+        self.makeDatabase()
         self.assertFalse(self.open(setupDeployment=False))
         self.assertEqual(self.rows('SELECT profile FROM deployment'), [])
         self.window.dataDB.dbClose()

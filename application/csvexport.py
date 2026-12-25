@@ -1,7 +1,6 @@
 '''
 csvexport writes the tables of the data database to CSV files, byte for byte as pandas'
-to_csv() did in earlier versions: the scripts that read these files must not see a change.
-Loading pandas only for this took a few seconds each time SEBASTES was closed.
+to_csv() would: the analysis scripts that read these files expect that format.
 '''
 
 import csv

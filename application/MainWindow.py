@@ -2092,7 +2092,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.datadlg.selectionEvent.connect(self.changeSelectionFromTable)
             self.datadlg.speciesEdited.connect(self.__changeImage)
             self.datadlg.speciesEdited.connect(self.measurementsDock.refresh)
-            self.datadlg.setVisible(self.showDataCheck.isChecked())
             
             self.datadlg.keyPress.connect(self.__keyPressEvent)
             # load in stereo calibration
