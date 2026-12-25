@@ -317,7 +317,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, self.tracksDock)
         self.tracksDock.hide()
         self.measurementsDock.refreshed.connect(self.tracksDock.reload)
-        self.measurementsDock.fishRenamed.connect(self.tracksDock.reload)
         self.menuAnnotate.addSeparator()
         self.menuAnnotate.addAction(self.tracksDock.toggleViewAction())
         # the species buttons keep their size at the top of their tab: the ones without a species are hidden (setupSpcBtns)
