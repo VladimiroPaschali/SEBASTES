@@ -11,7 +11,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QHideEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QAbstractItemView, QApplication
 import targetlinks
 import tracksdock
 import MainWindow as main
@@ -144,11 +144,48 @@ class PanelTests(TracksFixture):
         self.assertEqual(window.frameText(), '6')
         window.leftImageFrames = list(range(10))
         window.imageSlider.setMaximum(9)
-        dock.onlyAction.setChecked(True)
-        window.changeFrame(2)
+
+    def test_the_filter_hides_rows_and_keeps_the_selected_fish(self):
+        window, dock = self.window, self.dock
+        first = self.add(1, (20, 20, 80, 60), 'Fish')
+        other = self.add(2, (100, 50, 160, 90), 'Other fish')
+        dock.store.close(other, 5)
+        dock.refresh()
+        QTest.keyClick(window, Qt.Key_T)
+        dock.select(first.id)
+        dock.filterEdit.setFocus()
+        #  the letters of the fish keys are typed, not obeyed
+        QTest.keyClicks(dock.filterEdit, 'OTHER')
+        self.assertEqual(self.rows(), [other.name])
+        self.assertEqual(dock.selected, first.id)
+        dock.filterEdit.setText('open')
+        self.assertEqual(self.rows(), [first.name])
+        QTest.keyClick(dock.filterEdit, Qt.Key_Return)
+        self.assertIs(QApplication.focusWidget(), window.gvLeft)
+        #  a name typed in the list that no longer passes the filter hides its row, and the list stays usable
+        dock.filterEdit.setText('Fish 1')
+        dock.table.setFocus()
+        dock.table.setCurrentIndex(self.cell(0, tracksdock.NAME))
+        QTest.keyClick(dock.table, Qt.Key_F2)
+        editor = QApplication.focusWidget()
+        editor.setText('Old one')
+        QTest.keyClick(editor, Qt.Key_Return)
+        QApplication.processEvents()
+        self.assertEqual(self.rows(), [other.name])
+        self.assertEqual(self.stored('SELECT fish_name FROM tracks ORDER BY track_id'), ['Old one', other.name])
+        #  so does a species button, which leaves a cell editor open: what is typed there is kept
+        dock.filterEdit.setText('other')
+        dock.table.setFocus()
+        dock.table.setCurrentIndex(self.cell(0, tracksdock.COMMENT))
+        QTest.keyClick(dock.table, Qt.Key_F2)
+        QApplication.focusWidget().setText('typed')
+        QTest.qWait(300)  # a quicker click opens the species list
+        QTest.mouseClick(window.spcButtons[0], Qt.LeftButton)
+        self.assertEqual(self.stored('SELECT comment,species_group FROM tracks WHERE track_id=2'), [('typed', 'Fish')])
         self.assertEqual(self.rows(), [])
-        window.changeFrame(7)
-        self.assertEqual(self.rows(), [track.name])
+        self.assertNotEqual(dock.table.state(), QAbstractItemView.State.EditingState)
+        self.open('Another deployment')
+        self.assertEqual(dock.filterEdit.text(), '')
 
     def test_the_panel_is_read_only_while_recording(self):
         window, dock = self.window, self.dock

@@ -81,15 +81,6 @@ class TracksModel(QAbstractTableModel):
         return self.dock.edit(lambda store: store.setComment(track, text.strip()))
 
 
-class TracksProxy(QSortFilterProxyModel):
-
-    def filterAcceptsRow(self, row, parent):
-        dock = self.sourceModel().dock
-        if not dock.onlyAction.isChecked():
-            return True
-        return dock.store.tracks[self.sourceModel().ids[row]].boxAt(dock.frame())[0] is not None
-
-
 class LifeDelegate(QStyledItemDelegate):
     '''
     LifeDelegate draws the life of a fish over the length of the video.
@@ -177,14 +168,13 @@ class TracksDock(QDockWidget):
 
         self.importAction = QAction('Import from fish-track-gt…', self)
         self.importAction.triggered.connect(self.importTracks)
-        self.onlyAction = QAction('Only fish in this frame', self)
-        self.onlyAction.setCheckable(True)
-        self.onlyAction.toggled.connect(self.refresh)
 
         self.model = TracksModel(self)
-        self.proxy = TracksProxy(self)
+        self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(self.model)
         self.proxy.setSortRole(SORT_ROLE)
+        self.proxy.setFilterKeyColumn(-1)
+        self.proxy.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.table = QTableView()
         self.table.setObjectName('tracksTable')
         self.table.setModel(self.proxy)
@@ -220,11 +210,18 @@ class TracksDock(QDockWidget):
             buttons.addWidget(button)
         buttons.addWidget(self.stepCheck)
         buttons.addStretch()
+        self.filterEdit = QLineEdit()
+        self.filterEdit.setPlaceholderText('Filter')
+        self.filterEdit.setClearButtonEnabled(True)
+        self.filterEdit.setMaximumWidth(180)
+        self.filterEdit.textChanged.connect(self.filterRows)
+        self.filterEdit.returnPressed.connect(window.focusImage)
+        buttons.addWidget(self.filterEdit)
         self.countLabel = QLabel()
         buttons.addWidget(self.countLabel)
         self.menuButton = QToolButton()
         self.menuButton.setText('…')
-        self.menuButton.setToolTip('The selected fish, import, filter')
+        self.menuButton.setToolTip('The selected fish, import')
         menu = QMenu(self.menuButton)
         menu.aboutToShow.connect(lambda: self.fillButtonMenu(menu))
         self.menuButton.setMenu(menu)
@@ -319,6 +316,8 @@ class TracksDock(QDockWidget):
         self.store = None
         self.selected = self.lastClosed = None
         self.refresh()
+        #  after the list is empty: filtering reads the store
+        self.filterEdit.clear()
         if dataDB is not None:
             try:
                 store = TrackStore(dataDB, project, deployment, size, fps)
@@ -336,11 +335,6 @@ class TracksDock(QDockWidget):
         if self.store is None or self.isHidden():
             return
         self.overlay.cancel()
-        if self.onlyAction.isChecked():
-            self.syncing = True
-            self.proxy.invalidate()
-            self.syncing = False
-            self.syncRow()
         self.refreshState()
 
     def showEvent(self, event):
@@ -383,8 +377,6 @@ class TracksDock(QDockWidget):
             self.model.beginResetModel()
             self.model.ids = ids
             self.model.endResetModel()
-        if self.onlyAction.isChecked():
-            self.proxy.invalidate()
         self.syncing = False
         still = sum(not self.store.tracks[number].closed for number in ids)
         self.countLabel.setText(f'{len(ids)} fish, {still} still open' if self.store else '')
@@ -392,6 +384,13 @@ class TracksDock(QDockWidget):
             self.checkSpecies()
         self.syncRow()
         self.refreshState()
+
+    def filterRows(self, text):
+        #  a current row that is filtered out moves to another one: that must not select its fish
+        self.syncing = True
+        self.proxy.setFilterFixedString(text)
+        self.syncing = False
+        self.syncRow()
 
     def refreshState(self):
         '''
@@ -489,7 +488,6 @@ class TracksDock(QDockWidget):
             self.addFishActions(menu)
             menu.addSeparator()
         menu.addAction(self.importAction)
-        menu.addAction(self.onlyAction)
 
     def addFishActions(self, menu):
         '''
@@ -663,7 +661,12 @@ class TracksDock(QDockWidget):
         '''
         if not self.drawing:
             return
-        track, species = self.track(), self.checkedSpecies()
+        species = self.checkedSpecies()
+        #  the buttons leave a cell editor of the list open: close it first, the filter may take its row away.
+        #  Closing it checks the button of the old species again: the choice is read before
+        if self.table.state() == QAbstractItemView.State.EditingState:
+            self.table.setFocus()
+        track = self.track()
         if track is None:
             self.newSpecies = species
         elif species != track.species:

@@ -259,6 +259,7 @@ To follow single fish through a video (when each one enters and leaves the view)
 - **Draw**: press **T** (it ends Record), pick a species button or none, and drag a box around a fish. Move some frames on and click where it is now, or drag the box or a corner.
 - **Close a fish**: press **E** at the frame where it leaves. **B** goes back to where it entered, **X** deletes the keyframe of this frame, **Ctrl+Z** undoes. **F1** lists all the keys.
 - **Correct a fish**: right-click it in the list, or select it and click **…**, to mark its species as uncertain, reopen it or delete it. To change its species, select it with Draw on and click a species button.
+- **Find a fish**: **Filter** lists the fish with that text in any column (obs_id, species, comment...); `open` lists the fish that are still open. **Enter** goes back to the images.
 - **Import**: **… > Import from fish-track-gt…** reads its `.json` files.
 - **At closing**, a deployment with tracks also gets `*_fish.csv` (one row per fish) and `*_keyframes.csv` (one row per box), with the columns and the species names (`Diplodus_sargus`) of fish-track-gt.
 
