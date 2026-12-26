@@ -172,7 +172,7 @@ SEBASTES creates a `data/` subfolder inside the deployment for its results.
 - **Frame numbers.** Frames are numbered from 0, as in OpenCV.
 - **Timestamps.** Each frame's time is the recording start time stored in the file (MP4/MOV `creation_time`) plus *frame / fps*. This is the camera clock as stored by the camera, not necessarily UTC. Videos without a start time, such as many edited or exported files, get no timestamp.
 - **Calibration.** Use a calibration made with the same cameras, in the same video mode and resolution as the videos, with image stabilization turned off.
-- **Speed.** Stepping forward and playback are fast. Jumping to a distant frame is slower, because the video has to be decoded from the previous keyframe: about 0.1 s per jump for 1080p H.264 in our tests.
+- **Speed.** Playback and stepping are fast in both directions, also with a long sample interval: while you look at a frame, SEBASTES reads the ones that the next steps will show. The first step in a new direction and a jump to a distant frame are slower, because the video has to be decoded from the previous keyframe: about 0.15 s for 1080p H.264 in our tests.
 
 ## Stereo calibration
 
