@@ -439,7 +439,8 @@ class AnnotationUndoTests(unittest.TestCase):
         window.leftImageDict = {0: (None, 'left.mp4'), 1: (None, 'left.mp4')}
         window.rightImageDict = {0: (None, 'right.mp4'), 1: (None, 'right.mp4')}
         window.videoSources = {
-            path: SimpleNamespace(fps=30, getFrame=lambda frame: np.full((200, 300, 3), frame, dtype=np.uint8))
+            path: SimpleNamespace(fps=30, request=lambda frame, following: None,
+                                  getFrame=lambda frame: np.full((200, 300, 3), frame, dtype=np.uint8))
             for path in (window.LPath, window.RPath)
         }
         left, _ = self.preparePan()

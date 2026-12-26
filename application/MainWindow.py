@@ -231,7 +231,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.frameAnnotators=''
         self.videoMode=False
         self.videoSources={}
-        
+        # the slider position the videos were last asked for, and the step that is being made: (direction, one frame)
+        self.requestedIndex=None
+        self.stepMade=None
         
         cnt=0
         for btn in self.spcButtons:
@@ -1922,9 +1924,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.dataDB.dbClose()
             self.dataDB=None
         self.releaseLock()
-        for video in self.videoSources.values():
-            video.release()
-        self.videoSources={}
+        self.releaseVideos()
         # progress bars of a load that stopped half way
         for progressBar in [self.leftPB, self.rightPB]:
             if progressBar is not None:
@@ -2210,9 +2210,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
             # a video ImageFileType means one video per camera folder instead of still images
             self.videoMode=self.settings.get('ImageFileType', '').strip().lower() in videoSource.VIDEO_TYPES
-            for video in self.videoSources.values():
-                video.release()
-            self.videoSources={}
+            self.releaseVideos()
 
             # load in some fetcher properties
             if not self.videoMode:
@@ -2628,6 +2626,12 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.videoSources[imPath]=video
         return {frame:[video.frameTime(frame), videoFiles[0]] for frame in range(video.frameCount)}
 
+    def releaseVideos(self):
+        for video in self.videoSources.values():
+            video.release()
+        self.videoSources={}
+        self.requestedIndex=None
+
     def getImageFiles(self,  imPath,  progressbar):
         if self.videoMode:
             return self.getVideoFrames(imPath)
@@ -2779,7 +2783,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                     obj.removeScene()
                     obj.createScene()
             
-                    
+            if self.videoMode:
+                self.requestFrames()
             self.LFile=self.readImage(self.gvLeft)
             self.RFile=self.readImage(self.gvRight)
             if self.imageSlider.value()>len(self.leftImageFrames)-1:
@@ -2824,6 +2829,33 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.metadataLineEdits[1].setText(stringParts[2])
             self.metadataLineEdits[2].setText(stringParts[1])
             self.metadataLineEdits[3].setText(stringParts[3])
+
+    def requestFrames(self):
+        '''
+        requestFrames tells both videos which frame is about to be shown, so that they are read at the same time, and
+        which ones come next if the user goes on the same way: they are read while the user looks at this one.
+        '''
+        index=self.imageSlider.value()
+        before=self.requestedIndex
+        if index==before or index>len(self.leftImageFrames)-1:
+            return
+        following=[]
+        if self.stepMade:
+            target=self.stepTarget(index, *self.stepMade)
+            while len(following)<16 and target!=(following or [index])[-1]:
+                following.append(target)
+                target=self.stepTarget(target, *self.stepMade)
+        elif not self.playBtn.isChecked():
+            following=[index+1]
+        elif before is not None and 0<index-before<=2:
+            # when playback skips more frames there is no knowing which one is next
+            following=[index+1+i for i in range(5)]
+        self.requestedIndex=index
+        following=[self.leftImageFrames[i] for i in following if 0<=i<len(self.leftImageFrames)]
+        frame=self.leftImageFrames[index]
+        for imPath, frames in ((self.LPath, self.leftImageDict), (self.RPath, self.rightImageDict)):
+            if frame in frames:
+                self.videoSources[imPath].request(frame, following)
 
     def readImage(self, gvObj):
         if self.imageSlider.value()>len(self.leftImageFrames)-1:
@@ -4364,12 +4396,11 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         if frameIndex is not None:
             self.goToIndex(frameIndex)
 
-    def stepFrame(self, direction, oneFrame):
+    def stepTarget(self, frameIndex, direction, oneFrame):
         '''
-        stepFrame goes one frame (oneFrame) or one sample step forward (direction 1) or back (-1). The Left and Right
-        keys and the navigation buttons all come here.
+        stepTarget returns the slider position one frame (oneFrame) or one sample step after frameIndex (direction 1)
+        or before it (-1). It can be outside the slider.
         '''
-        frameIndex=self.imageSlider.value()
         try:
             sampleRate = float(self.sampleRateEdit.text())
         except ValueError:
@@ -4391,8 +4422,19 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             else:
                 k=ceil(steps)-1
             targetIndex=int(round(offset+k*sampleRate))
-        #  goToIndex keeps the index inside the slider: the first frame (index 0) is reached by stepping as by the First button
-        self.goToIndex(targetIndex)
+        return targetIndex
+
+    def stepFrame(self, direction, oneFrame):
+        '''
+        stepFrame goes one frame (oneFrame) or one sample step forward (direction 1) or back (-1). The Left and Right
+        keys and the navigation buttons all come here.
+        '''
+        self.stepMade=(direction, oneFrame)
+        try:
+            #  goToIndex keeps the index inside the slider: the first frame (index 0) is reached by stepping as by the First button
+            self.goToIndex(self.stepTarget(self.imageSlider.value(), direction, oneFrame))
+        finally:
+            self.stepMade=None
 
     def goToIndex(self, targetIndex):
         '''
@@ -5706,6 +5748,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             self.appDB.dbClose()
         # save and close the deployment, and remove its lockfile
         self.closeDeployment()
+        self.releaseVideos()
         event.accept()
 
 
