@@ -51,6 +51,22 @@ class ReadAheadTests(unittest.TestCase):
         window.stepFrame(1, False)
         self.assertEqual(self.asked(), (124, [134, 144, 154]))
 
+    def test_a_step_that_is_not_a_whole_number_of_frames_never_stops(self):
+        window = self.window
+        window.sampleRateEdit.setText('29.97')
+        for start, direction, last in ((0, 1, FRAMES - 1), (FRAMES - 1, -1, 0)):
+            window.goToIndex(start)
+            shown, foreseen = [start], []
+            while window.imageSlider.value() != last and len(shown) < 40:
+                window.stepFrame(direction, False)
+                shown.append(window.imageSlider.value())
+                foreseen.append(self.asked()[1][:1])
+            self.assertEqual((shown[-1], len(shown)), (last, 35))
+            # one second each, 30 frames or 29 once in a while: only the first and the last can be shorter
+            self.assertEqual({abs(b - a) for a, b in zip(shown[1:-2], shown[2:-1])}, {29, 30})
+            # the frames foreseen are those of the steps (the last one is cut at the end of the slider)
+            self.assertEqual([frame for frame, in foreseen[:-2]], shown[2:-1])
+
     def test_single_steps_and_the_ends_of_the_video(self):
         window = self.window
         window.stepFrame(-1, True)

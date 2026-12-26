@@ -4422,6 +4422,9 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             else:
                 k=ceil(steps)-1
             targetIndex=int(round(offset+k*sampleRate))
+            if (targetIndex-frameIndex)*direction<=0:
+                #  a step that isn't a whole number of frames, rounded back to the frame on screen
+                targetIndex=int(round(offset+(k+direction)*sampleRate))
         return targetIndex
 
     def stepFrame(self, direction, oneFrame):
