@@ -141,6 +141,7 @@ class pyStereoComp(object):
         return (XL, XR)
 
     def computeMatch(self,  im1,  im2,  point):
+        # needs no calibration and looks in a strip of the whole image; Auto Match uses automatch.findMatch, along the epipolar curve
         if  len(im1.shape)>2:
             gray_left = cv2.cvtColor(im1, cv2.COLOR_BGR2GRAY)
         else:

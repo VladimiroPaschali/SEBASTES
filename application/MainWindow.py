@@ -7,7 +7,7 @@ from PySide6.QtCore  import *
 from PySide6.QtGui import *
 from PySide6.QtWidgets import *
 from ui import ui_SEBASTES_dockable
-import pyStereoComp, dbConnection, videoSource, measurementsdock, theme, epipolar, calibration
+import pyStereoComp, dbConnection, videoSource, measurementsdock, theme, epipolar, calibration, automatch
 from dbConnection import sqlQuote
 import numpy as ny
 import cv2
@@ -51,6 +51,9 @@ FISH_PROMPTS = ['Fish: Shift+click the head in the LEFT image (a plain click onl
                 'Fish: click the same point of the head in the RIGHT image. Esc cancels.',
                 'Fish: click the tail in the LEFT image. Esc keeps the fish without a length.',
                 'Fish: click the same point of the tail in the RIGHT image. Esc keeps the fish without a length.']
+
+#  said before them when the point in the right image is left to the user
+MATCH_UNSURE = "Auto Match isn't sure. "
 
 #  how many deployments the welcome page lists as the ones opened last
 RECENT_DEPLOYMENTS = 8
@@ -1273,6 +1276,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             "images; a large e on every fish means the calibration doesn't match the videos.\n"+
             "epi = how far (px) a click is from the epipolar line of its match in the other image (the worse end of a line); "+
             "a large epi means the two clicks are not the same point of the fish.\n"+
+            "Auto Match looks only near that line: its points have a small e and epi even when they are wrong, so look at where they are.\n"+
             "range = distance from the left camera; for a fish, of the middle of its line.\n"+
             "Green: e below %g px, amber: below %g px, red: %g px or more." % (CHIP_OK_BELOW, CHIP_WARN_BELOW, CHIP_WARN_BELOW))
         self.measureChip.show()
@@ -2586,7 +2590,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
             return
         def promptBack():
             if self.statusBar.currentMessage()==notice:
-                self.statusBar.showMessage(prompt)
+                # the prompt of now: the marking may have gone on, up to another notice like this one
+                self.updateFishGuide()
         self.statusBar.showMessage(notice)
         QTimer.singleShot(NOTICE_TIME, self, promptBack)
 
@@ -3522,54 +3527,21 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
                             if stereoClick:# matched target
                                 if len(self.pairPoints)<1:# have only half of the points for this matched target
-                                    if self.computeMatchBox.isChecked():# here we auto fill both points
-                                        if imageObj==self.gvLeft:
-                                            im1=self.gvLeft.image.enhancedData
-                                            im2=self.gvRight.image.enhancedData
-                                        else:
-                                            im2=self.gvLeft.image.enhancedData
-                                            im1=self.gvRight.image.enhancedData
-                                        point=ny.array([[clickLoc.x(), clickLoc.y()]])
-                                        state,  point_c,  score=self.stereoComp.computeMatch(im1, im2, point)
-                                        if not state:
-                                            QMessageBox.warning(self, "ERROR",score)
-                                            self.__changeImage()
-                                            self.computeMatchBox.setChecked(False)
-                                            return
-                                        try:
-                                            t=float(self.matchThresholdEdit.text())
-                                        except:
-                                            t=None
-    #                                    if t[1]:
-    #                                        if score>t[0]:
-    #                                            print(score)
-    #                                            QMessageBox.warning(self, "ERROR", "Couldn't find an appropriate match!")
-    #                                            self.__changeImage()
-    #                                            return
-                                        if imageObj==self.gvLeft:
-                                            otherObj=self.gvRight
-                                        else:
-                                            otherObj=self.gvLeft
-                                        # check projection error first!
+                                    match=self.autoMatch(imageObj, clickLoc) if self.computeMatchBox.isChecked() else None
+                                    if match is not None:# here we auto fill both points
                                         self.targetPosition=[]
                                         self.pairedTarget=True
                                         if  imageObj==self.gvLeft:
                                             self.targetPosition.append(QPointF(clickLoc.x(), clickLoc.y()))
-                                            self.targetPosition.append(QPointF(point_c[0][0], point_c[0][1]))
-                                            points=str(clickLoc.x())+","+str(clickLoc.y())+","+str(point_c[0][0])+","+str(point_c[0][1])
+                                            self.targetPosition.append(match)
+                                            points=str(clickLoc.x())+","+str(clickLoc.y())+","+str(match.x())+","+str(match.y())
                                         else:
-                                            self.targetPosition.append(QPointF(point_c[0][0], point_c[0][1]))
+                                            self.targetPosition.append(match)
                                             self.targetPosition.append(QPointF(clickLoc.x(), clickLoc.y()))
-                                            points=str(point_c[0][0])+","+str(point_c[0][1])+","+str(clickLoc.x())+","+str(clickLoc.y())
+                                            points=str(match.x())+","+str(match.y())+","+str(clickLoc.x())+","+str(clickLoc.y())
                                         self.calculate('point')
-                                        if t:
-                                            if self.targetStereoData[1]>t:
-                                                QMessageBox.warning(self, "ERROR", "Couldn't find an appropriate match!")
-                                                self.__changeImage()
-                                                self.computeMatchBox.setChecked(False)
-                                                return
                                         # crate mark for other side
-                                        self.theOtherTarget = otherObj.addMark(QPoint(point_c[0][0], point_c[0][1]), style=style, color=col,
+                                        self.theOtherTarget = otherObj.addMark(match, style=style, color=col,
                                                   size=1.0, thickness=1.0, alpha=255, selectThickness=self.selThickness,  selectColor=self.selColor)
                                         self.theOtherTarget.addLabel(str(self.currentTarget)+" "+spcLabel, color=col, offset=self.textOffset, name='tnumber',  size=self.guiSettings['LabelTextSize'])
                                         if not self.labelCheck.isChecked():
@@ -3607,9 +3579,13 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                         self.startFishTail()
                                         return
 
-
-
-
+                                    if self.computeMatchBox.isChecked() and not self.fishGuideActive():
+                                        # in mono mode the other image isn't on screen to click the point in it: there is no target
+                                        imageObj.removeItem(marker)
+                                        self.deSelect()
+                                        self.currentTarget=0
+                                        self.statusBar.showMessage("Auto Match isn't sure of this point: nothing was marked.", 4000)
+                                        return
                                     self.pairPoints.append([imageObj, clickLoc.x(), clickLoc.y()])
                                     self.pairedTarget=False
                                     # active mark stuff
@@ -3620,6 +3596,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                                         # head in the left image done, now the same point in the right one
                                         self.fishStep=1
                                         self.updateFishGuide()
+                                        if self.computeMatchBox.isChecked():
+                                            self.statusNotice(MATCH_UNSURE)
                                 else:# this the second point of the pair
                                     if imageObj==self.gvLeft:
                                         self.activeMark [self.gvLeft]=marker
@@ -3783,6 +3761,30 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.statusBar.showMessage('The '+camera+' camera has no image of this frame: nothing was marked.', 4000)
         return True
 
+    def autoMatch(self, view, point, near=None):
+        '''
+        autoMatch is the point of the other image that matches a point clicked in view, or None when Auto Match isn't
+        sure of it or its error is over Match Threshold: it is then left to the user. near is another point of the
+        same fish, in the left and in the right image.
+        '''
+        column=lambda point: ny.array([[point.x()], [point.y()]])
+        left=view is self.gvLeft
+        otherObj=self.gvRight if left else self.gvLeft
+        known=self.stereoComp.triangulatePoint(column(near[0]), column(near[1]))[0][:, 0] if near else None
+        match=automatch.findMatch(self.stereoComp.calData, view.image.enhancedData, otherObj.image.enhancedData,
+                                  (point.x(), point.y()), 'L' if left else 'R', known)
+        if match is None:
+            return None
+        match=QPointF(*match)
+        try:
+            threshold=float(self.matchThresholdEdit.text())
+        except ValueError:
+            return match
+        xL, xR=(column(point), column(match)) if left else (column(match), column(point))
+        XL, XR=self.stereoComp.triangulatePoint(xL, xR)
+        error=self.stereoComp.computeError(xL, self.stereoComp.projectPoint(XL, 'L'), xR, self.stereoComp.projectPoint(XR, 'R'))
+        return match if error<=threshold else None
+
     def startFishTail(self):
         '''
         startFishTail is called when the head of a fish has been marked in both images: the tail
@@ -3797,7 +3799,7 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.fishStep=2
         self.updateFishGuide()
 
-    def addTailPoint(self, imageObj, clickLoc, auto=False):
+    def addTailPoint(self, imageObj, clickLoc):
         '''
         addTailPoint takes the tail of the fish: left image first, then the right one (found by
         Auto Match when it is ticked). With both, the length is computed and saved.
@@ -3811,19 +3813,18 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
                 thickness=self.guiSettings['MeasureLineWidth'], color=self.guiSettings['TargetLineColor'])
         self.lineMarks.update({self.fishLines[imageObj]:[self.fishTarget, imageObj, self.measurementBox.currentText()]})
         if imageObj==self.gvRight:
-            self.saveFishLength(auto)
+            self.saveFishLength()
             return
         self.fishStep=3
         self.updateFishGuide()
         if self.computeMatchBox.isChecked():
-            point=ny.array([[tail.x(), tail.y()]])
-            state, point_c, score=self.stereoComp.computeMatch(self.gvLeft.image.enhancedData, self.gvRight.image.enhancedData, point)
-            if state:
-                self.addTailPoint(self.gvRight, QPointF(point_c[0, 0], point_c[0, 1]), auto=True)
+            match=self.autoMatch(self.gvLeft, tail, self.fishHead)
+            if match is None:
+                self.statusNotice(MATCH_UNSURE)
             else:
-                QMessageBox.warning(self, "ERROR", score+". Click the tail in the right image.")
+                self.addTailPoint(self.gvRight, match)
 
-    def saveFishLength(self, auto=False):
+    def saveFishLength(self):
         '''
         saveFishLength computes the fish length from its head and tail in both images and saves
         it as a line of the fish's target, like Measure Target does.
@@ -3834,18 +3835,6 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.calculate('line')
         self.activeLine[self.gvLeft]=None
         self.activeLine[self.gvRight]=None
-        if auto:
-            try:
-                t=float(self.matchThresholdEdit.text())
-            except:
-                t=None
-            if t and self.targetStereoData[2]>t:
-                # a poor automatic match: let the user click the tail
-                del self.lineMarks[lineR]
-                self.gvRight.removeItem(lineR)
-                del self.fishLines[self.gvRight]
-                QMessageBox.warning(self, "ERROR", "Couldn't find an appropriate match! Click the tail in the right image.")
-                return
         label=self.measurementBox.currentText()
         values=[str(v) for v in self.targetStereoData]
         self.deleteLine(self.fishTarget, label)
@@ -4145,58 +4134,24 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
 
                 else: # line is drawn on only one side
                     if self.computeMatchBox.isChecked():
-                        #get the points
-                        if not self.activeLine[self.gvLeft]==None: #we've clicked on the left' - search right for match
-                            im1=self.gvLeft.image.enhancedData
-                            im2=self.gvRight.image.enhancedData
-                            line=self.activeLine[self.gvLeft].getLine()
-                        else:
-                            im2=self.gvLeft.image.enhancedData
-                            im1=self.gvRight.image.enhancedData
-                            line=self.activeLine[self.gvRight].getLine()
-                        #get auto match
-
-                        point1=ny.array([[line.x1(), line.y1()]])
-                        point2=ny.array([[line.x2(), line.y2()]])
-                        state,  point1_c, score=self.stereoComp.computeMatch(im1, im2, point1)
-                        if not state:
-                            QMessageBox.warning(self, "ERROR",score)
+                        otherObj=self.gvRight if imageObj is self.gvLeft else self.gvLeft
+                        # the marks of the target are on the same fish
+                        marks={view: mark.pos() for mark, (target, view) in self.pointMarks.items() if target==self.currentTarget}
+                        near=[marks[self.gvLeft], marks[self.gvRight]] if len(marks)==2 else None
+                        line=dimLine.getLine()
+                        ends=[self.autoMatch(imageObj, end, near) for end in (line.p1(), line.p2())]
+                        if any(end is None for end in ends):
+                            side='RIGHT' if otherObj is self.gvRight else 'LEFT'
+                            self.statusBar.showMessage(MATCH_UNSURE+'Drag the line in the '+side+' image too. Esc cancels.')
                             return
-                        else:
-                            state,  point2_c, score=self.stereoComp.computeMatch(im1, im2, point2)
-                            if not state:
-                                QMessageBox.warning(self, "ERROR",score)
-                                return
-
                         #draw match line
-                        stPoint=QPointF(point1_c[0, 0], point1_c[0, 1])
-                        endPoint=QPointF(point2_c[0, 0], point2_c[0, 1])
-                        if not self.activeLine[self.gvLeft]==None: #we've clicked on the left' - draw line on right
-                            
-                            lineObjs=self.gvRight.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'],
+                        lineObjs=otherObj.addDimensionLine(*ends, taillength=self.guiSettings['MeasureLineTailLength'],
                             thickness=self.guiSettings['MeasureLineWidth'],  color=self.guiSettings['TargetLineColor'])
-                            self.lineMarks.update({lineObjs:[self.currentTarget,  self.gvRight, self.measurementBox.currentText()]})
-                            self.activeLine[ self.gvRight] = lineObjs
-                        else:
-                            lineObjs=self.gvLeft.addDimensionLine(stPoint,endPoint, taillength=self.guiSettings['MeasureLineTailLength'],
-                            thickness=self.guiSettings['MeasureLineWidth'],  color=self.guiSettings['TargetLineColor'])
-                            self.lineMarks.update({lineObjs:[self.currentTarget,  self.gvLeft, self.measurementBox.currentText()]})
-                            self.activeLine[ self.gvLeft] = lineObjs
-                        self.rubberBanding=False
+                        self.lineMarks.update({lineObjs:[self.currentTarget,  otherObj, self.measurementBox.currentText()]})
+                        self.activeLine[otherObj] = lineObjs
                         # stereo triangulation
                         self.calculate('line')
-                        self.targetStereoData[2]
-                        try:
-                            t=float(self.matchThresholdEdit.text())
-                        except:
-                            t=None
-                        if t:
-                            if self.targetStereoData[2]>t:
-                                QMessageBox.warning(self, "ERROR", "Couldn't find an appropriate match!")
-                                self.computeMatchBox.setChecked(False)
-                                self.__changeImage()
-                                return
-                                            # check to see alignment of target and line
+                        # check to see alignment of target and line
                         if self.measureBtn.isChecked():
                             for obj in [self.gvLeft,  self.gvRight]:
                                 # get position of current target

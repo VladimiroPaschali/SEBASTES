@@ -32,8 +32,10 @@ class StereoFixture:
     def computeError(self, *args):
         return 0.0
 
-    def computeMatch(self, first, second, point):
-        return True, point + np.array([[-5.0, 0.0]]), 0.0
+
+def matchBeside(calData, image, otherImage, point, fromCam, known=None):
+    """In place of the search of Auto Match, which would find nothing in plain images."""
+    return point[0] - 5.0, point[1]
 
 
 class AnnotationUndoTests(unittest.TestCase):
@@ -97,8 +99,11 @@ class AnnotationUndoTests(unittest.TestCase):
             view.setImageFromCvImage(np.zeros((200, 300, 3), dtype=np.uint8))
         self.fixture.app.processEvents()
         window.measurementsDock.setDeployment(window.dataDB, window.deployment)
+        self.matcher = patch.object(main.automatch, 'findMatch', matchBeside)
+        self.matcher.start()
 
     def tearDown(self):
+        self.matcher.stop()
         self.fixture.app.removeEventFilter(self.window)
         self.window.noLoad = True
         self.window.dataDB.dbClose()

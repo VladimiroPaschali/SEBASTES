@@ -212,8 +212,8 @@ class MarkTests(CalibrationCase):
             window.computeMatchBox.setChecked(automatic)
             window.matchThresholdEdit.setText('')
             window.pairedTarget = True
-            with patch.object(window.stereoComp, 'computeMatch',
-                              lambda first, second, point: (True, point - [[10, 0]], 1.0)):
+            with patch.object(main.automatch, 'findMatch',
+                              lambda calData, image, otherImage, point, fromCam, known: (point[0] - 10, point[1])):
                 for view in (window.gvLeft,) if automatic else (window.gvLeft, window.gvRight):
                     offset = 0 if view is window.gvLeft else 10
                     window.activeLine[view] = None

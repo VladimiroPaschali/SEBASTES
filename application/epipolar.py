@@ -1,7 +1,7 @@
 '''
 epipolar draws nothing itself: it computes where the match of a clicked point must lie in the other image.
 A point seen by one camera is a ray in space; the ray seen by the other camera is a curve (a straight line
-only without lens distortion), the epipolar curve. Display only: the distance calculation is in pyStereoComp.
+only without lens distortion), the epipolar curve. The hints and Auto Match use it: the distance calculation is in pyStereoComp.
 calData is pyStereoComp.calData: left-camera coordinates XL map to right-camera coordinates XR = R*XL + T.
 '''
 
@@ -30,12 +30,13 @@ def project(points3D, K, dist):
     return xp.reshape(-1, 2)
 
 
-def epipolarCurve(calData, point, fromCam, imageSize=None, nPoints=200):
+def epipolarCurve(calData, point, fromCam, imageSize=None, nPoints=200, depths=None):
     '''
     Pixels of the other camera where the match of point (x, y) of the fromCam image ('L' or 'R') must lie,
     ordered from near to far and ending at the vanishing point when it is in front of the camera.
     imageSize = (width, height) drops the points outside the image (plus 10 %) and the ones where the
-    lens distortion model folds the curve back. Returns an array (N, 2), empty when nothing is visible.
+    lens distortion model folds the curve back. depths = (nearest, farthest) keeps the part of the curve between
+    these distances from the fromCam camera. Returns an array (N, 2), empty when nothing is visible.
     '''
     if fromCam not in ('L', 'R'):
         raise ValueError("fromCam must be 'L' or 'R'")
@@ -55,13 +56,13 @@ def epipolarCurve(calData, point, fromCam, imageSize=None, nPoints=200):
 
     #  depths along the ray, log spaced from half to a thousand baselines
     baseline = np.linalg.norm(p['T'])
-    depths = np.geomspace(0.5 * baseline, 1000 * baseline, nPoints)
-    Xt = depths[:, None] * ray[None, :] @ Rst.T + Tst
+    nearest, farthest = depths or (0.5 * baseline, 1000 * baseline)
+    Xt = np.geomspace(nearest, farthest, nPoints)[:, None] * ray[None, :] @ Rst.T + Tst
     Xt = Xt[Xt[:, 2] > 0]
 
     #  the far end: the direction of the ray as seen by the other camera
     vanish = Rst @ ray
-    if vanish[2] > 0:
+    if depths is None and vanish[2] > 0:
         Xt = np.vstack((Xt, vanish[None, :]))
     curve = project(Xt, Kt, dt)
     curve = curve[np.all(np.isfinite(curve), axis=1)]
