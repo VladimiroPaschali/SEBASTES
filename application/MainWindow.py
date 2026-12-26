@@ -492,6 +492,8 @@ class SEBASTES(QMainWindow, ui_SEBASTES_dockable.Ui_SEBASTES):
         self.__helpTimer.timeout.connect(self.showHelpImage)
 
         self.playTimer = QTimer(self)
+        # the default timer of Windows ticks every 15.6 ms: 30 frames per second were drawn as 21
+        self.playTimer.setTimerType(Qt.TimerType.PreciseTimer)
         self.playTimer.timeout.connect(self.moveSlider)
         self.playClock=QElapsedTimer()
         self.playLastIndex=None

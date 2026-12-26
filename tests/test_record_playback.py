@@ -2,6 +2,8 @@
 import unittest
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
+
 import test_annotation_undo as annotation_fixture
 
 
@@ -108,6 +110,8 @@ class RecordPlaybackTests(unittest.TestCase):
                 window.getGuiSettings()
             self.assertEqual((window.playSpeed, window.playTimer.interval()), (speed, 1000 // speed))
             self.assertTrue(redraw.called)
+        # the default timer of Windows is too coarse for these intervals
+        self.assertEqual(window.playTimer.timerType(), Qt.TimerType.PreciseTimer)
 
     def test_read_only_playback_does_not_write_recorded_frames(self):
         window = self.window
